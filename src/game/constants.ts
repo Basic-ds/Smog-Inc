@@ -22,7 +22,7 @@ export const PIPE_MAX_ITEMS = 5;
 export const TRUCK_SELL_BATCH = 10;
 export const TRUCK_MAX_CARGO = 20;
 export const GOLD_UNLOCK_XP = 400;
-export const STORAGE_KEY = 'verdant_foundry_save_v2';
+export const STORAGE_KEY = 'smog_inc_save_v2';
 
 export function isPipeMachine(type: MachineType): boolean {
   return type === 'pipe' || type === 'pipe_intersection';
