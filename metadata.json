@@ -1,0 +1,8 @@
+{
+  "name": "Verdant Foundry",
+  "description": "A top-down pixel-art industrial and environmental factory game featuring ore extraction, pipe logistics, manual power pole wiring, and pollution-efficiency management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
