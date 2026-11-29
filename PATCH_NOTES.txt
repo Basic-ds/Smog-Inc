@@ -1,0 +1,107 @@
+================================================================================
+SMOG INC. — PATCH NOTES & UPDATES
+================================================================================
+
+This file tracks all major game updates, quality-of-life (QoL) improvements,
+and bug fixes implemented across SMOG INC.
+
+--------------------------------------------------------------------------------
+GAME UPDATES & NEW FEATURES
+--------------------------------------------------------------------------------
+1. Core 32x32 Industrial & Eco Simulation
+   - Implemented 32x32 top-down pixel-art factory grid with protected forest
+     borders, freshwater lake & shore tiles, and Coal / Iron / Gold veins.
+   - Added currency (Coins) and progression (XP) unlocking machines at
+     0 XP, 40 XP, 120 XP, 240 XP, and 400 XP.
+   - Implemented machine sizing & port rules:
+     * Drill (1x1): 1 output, 1 power input
+     * Water Pump (1x1): 1 output, 1 power input
+     * Ore Smelter (2x1): 3 inputs (left bay Top/Back/Bottom), 1 output, 1 power
+     * Press Bar (2x1): 1 input, 1 output, 1 power input
+     * Truck Depot (2x1): 1 input, 1 power input
+     * Solar Panel (2x2), Wind Turbine (2x2), Power Pole (1x1), Pipe (1x1)
+
+2. Air Scrubber (2x2 Pollution Removal Machine)
+   - Added the 2x2 Air Scrubber (unlocked at 120 XP, cost 140c).
+   - Consumes lake Water and higher electrical power (-55W) to actively
+     scrub smog (-1.60 smog/s) and restore factory efficiency.
+   - Added custom 32x32 pixel-art sprite, animated spinning fan blades, water
+     sight-glass indicator, and emerald "Pollution Scrub" inspector readout.
+
+3. Separate Intersection Pipe & 5-Item Pipe Buffering
+   - Added Intersection Pipe (1x1, 5c) as its own buildable item with 4-way
+     round-robin item splitting.
+   - Increased pipe capacity from 1 item to 5 items of a single resource type.
+   - Enforced item isolation on normal pipes: adjacent normal pipes carrying
+     different item types will not connect to each other.
+
+4. Pollution Stage Visuals (25% / 50% / 75% / 100%)
+   - Added tiered atmospheric haze overlays, falling soot/ash flecks starting
+     at 75%, toxic vignette & warning border at 100%, and dynamic terrain
+     degradation across grass, forest, and lake sprites.
+   - Tied eco tiers directly to production speed efficiency (100% -> 85% ->
+     70% -> 55% -> 40%).
+
+5. Machine Inventory & Refund System
+   - Added a 20-slot Machine Inventory: demolishing non-pipe machines stores
+     them for free placement; when at 20/20 capacity, demolishing yields no
+     refund.
+   - Demolishing Pipes and Intersection Pipes refunds 100% of their Coin cost.
+
+6. SMOG INC. Branding & Game Menu
+   - Renamed the game across the HUD, browser title/meta tags, save storage
+     ("smog_inc_save_v2"), and menu overlay to SMOG INC.
+   - Replaced "Pause" with "Menu" in the top HUD and structured the Game Menu
+     to display the game title, description, updated tutorial, dedicated
+     Hotkeys & Controls table, Resume Game, and Restart Factory.
+
+--------------------------------------------------------------------------------
+QUALITY-OF-LIFE (QoL) CHANGES
+--------------------------------------------------------------------------------
+1. Updated Keyboard Shortcuts
+   - Changed the Wire Cable tool shortcut from W to C (freeing W exclusively
+     for WASD camera panning).
+   - Added the I shortcut to switch to Inspect mode.
+   - Kept P (Pipe Redirect), R (Rotate), X (Demolish), +/- (Zoom), and Esc.
+
+2. Power Coverage Radius on Hover & Placement
+   - Hovering over any existing Solar Panel, Wind Turbine, or Power Pole on
+     the map now renders its 6.5-tile dashed wire range radius.
+   - Placement ghost previews for power generators and poles also display their
+     wire radius before placing.
+
+3. Map-Only Zoom & Custom Sliding UI
+   - Added map zoom controls (55% to 250%) via mouse wheel, +/- keys, and a
+     custom bottom-right sliding zoom bar that scales only the map canvas.
+   - Built custom sliding UI drawers for the collapsible bottom Build Dock,
+     contextual Inspector panel, and right-side Unlocks & Field Guide drawer.
+
+4. Visual Clarity Improvements
+   - Added Pipe Tool (P) click-cycling and drag-to-redirect flow control.
+   - Added directional pipe flow chevrons (bright cyan for forced redirects,
+     yellow for active auto flow) so pipe direction is immediately readable.
+   - Improved Ore Smelter sprite with distinct Top/Back/Bottom left-bay intake
+     flanges.
+   - Added color-coded item indicators across machines for Gold (yellow),
+     Iron (orange/silver), Coal (dark slate), and Water (blue).
+
+--------------------------------------------------------------------------------
+BUG FIXES
+--------------------------------------------------------------------------------
+1. Truck Depot Input & Batch Selling Fix
+   - Fixed an issue where Truck Depots could not receive items from adjacent
+     pipes or machines by registering valid cargo intake along the depot's
+     perimeter.
+   - Enforced Truck Depot dispatch & selling strictly in batches of 10 items,
+     with live X/10 progress text, progress bar, and colored cargo crate pips.
+
+2. Build Dock Collapse / Re-Show Fix
+   - Fixed a UI bug where hiding the Build Dock also hid its toggle button,
+     leaving no way to reopen the hotbar; anchored the "Show Build Dock" tab
+     above the dock edge so it remains visible and clickable when collapsed.
+
+3. Legacy Save Compatibility
+   - Added safe defaults when loading saved factories so older pipe entities
+     properly initialize redirect direction, item counts, and output tracking,
+     and new machine inventory keys (such as Scrubber) backfill cleanly.
+================================================================================
