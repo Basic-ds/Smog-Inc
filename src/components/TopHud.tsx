@@ -1,9 +1,7 @@
 import React from 'react';
 import {
-  BookOpen,
   Menu,
   Play,
-  RotateCcw,
   Volume2,
   VolumeX,
   Crosshair,
@@ -26,9 +24,7 @@ interface TopHudProps {
   onTogglePause: () => void;
   onToggleSpeed: () => void;
   onToggleMute: () => void;
-  onOpenTech: () => void;
   onResetCamera: () => void;
-  onResetFactory: () => void;
 }
 
 export const TopHud: React.FC<TopHudProps> = ({
@@ -46,9 +42,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   onTogglePause,
   onToggleSpeed,
   onToggleMute,
-  onOpenTech,
   onResetCamera,
-  onResetFactory,
 }) => {
   const nextMilestone = UNLOCK_MILESTONES.find((m) => xp < m.xp);
   const ecoColor =
@@ -147,18 +141,9 @@ export const TopHud: React.FC<TopHudProps> = ({
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
-          onClick={onOpenTech}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          <span>Unlocks</span>
-        </button>
-
-        <button
-          type="button"
           onClick={onTogglePause}
-          title={mode === 'PAUSED' ? 'Close Menu & Resume' : 'Open Game Menu'}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-[#1e2630] hover:bg-[#28323f] border border-white/10 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          title={mode === 'PAUSED' ? 'Close Menu & Resume' : 'Open Game Menu (Pauses Game)'}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#1e2630] hover:bg-[#28323f] border border-white/10 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           {mode === 'PAUSED' ? (
             <>
@@ -176,7 +161,8 @@ export const TopHud: React.FC<TopHudProps> = ({
         <button
           type="button"
           onClick={onToggleSpeed}
-          className="px-2.5 py-1.5 text-xs font-mono font-bold text-slate-200 bg-[#1e2630] hover:bg-[#28323f] border border-white/10 rounded-md transition-colors tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
+          disabled={mode !== 'PLAYING'}
+          className="px-2.5 py-1.5 text-xs font-mono font-bold text-slate-200 bg-[#1e2630] hover:bg-[#28323f] disabled:opacity-50 border border-white/10 rounded-md transition-colors tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
           title="Toggle Simulation Speed"
         >
           {simSpeed}x
@@ -185,7 +171,8 @@ export const TopHud: React.FC<TopHudProps> = ({
         <button
           type="button"
           onClick={onResetCamera}
-          className="p-1.5 text-slate-300 hover:text-white bg-[#1e2630] hover:bg-[#28323f] border border-white/10 rounded-md transition-colors cursor-pointer"
+          disabled={mode !== 'PLAYING'}
+          className="p-1.5 text-slate-300 hover:text-white disabled:opacity-50 bg-[#1e2630] hover:bg-[#28323f] border border-white/10 rounded-md transition-colors cursor-pointer"
           title="Center Camera"
           aria-label="Center Camera"
         >
@@ -200,16 +187,6 @@ export const TopHud: React.FC<TopHudProps> = ({
           aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
         >
           {muted ? <VolumeX className="w-4 h-4 text-slate-500" /> : <Volume2 className="w-4 h-4" />}
-        </button>
-
-        <button
-          type="button"
-          onClick={onResetFactory}
-          className="p-1.5 text-slate-300 hover:text-red-300 bg-[#1e2630] hover:bg-red-500/15 border border-white/10 rounded-md transition-colors cursor-pointer"
-          title="Reset Factory"
-          aria-label="Reset Factory"
-        >
-          <RotateCcw className="w-4 h-4" />
         </button>
       </div>
     </header>

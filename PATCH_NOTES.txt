@@ -1,107 +1,292 @@
 ================================================================================
-SMOG INC. — PATCH NOTES & UPDATES
+SMOG INC. — VERSIONED PATCH NOTES
 ================================================================================
-
-This file tracks all major game updates, quality-of-life (QoL) improvements,
-and bug fixes implemented across SMOG INC.
-
---------------------------------------------------------------------------------
-GAME UPDATES & NEW FEATURES
---------------------------------------------------------------------------------
-1. Core 32x32 Industrial & Eco Simulation
-   - Implemented 32x32 top-down pixel-art factory grid with protected forest
-     borders, freshwater lake & shore tiles, and Coal / Iron / Gold veins.
-   - Added currency (Coins) and progression (XP) unlocking machines at
-     0 XP, 40 XP, 120 XP, 240 XP, and 400 XP.
-   - Implemented machine sizing & port rules:
-     * Drill (1x1): 1 output, 1 power input
-     * Water Pump (1x1): 1 output, 1 power input
-     * Ore Smelter (2x1): 3 inputs (left bay Top/Back/Bottom), 1 output, 1 power
-     * Press Bar (2x1): 1 input, 1 output, 1 power input
-     * Truck Depot (2x1): 1 input, 1 power input
-     * Solar Panel (2x2), Wind Turbine (2x2), Power Pole (1x1), Pipe (1x1)
-
-2. Air Scrubber (2x2 Pollution Removal Machine)
-   - Added the 2x2 Air Scrubber (unlocked at 120 XP, cost 140c).
-   - Consumes lake Water and higher electrical power (-55W) to actively
-     scrub smog (-1.60 smog/s) and restore factory efficiency.
-   - Added custom 32x32 pixel-art sprite, animated spinning fan blades, water
-     sight-glass indicator, and emerald "Pollution Scrub" inspector readout.
-
-3. Separate Intersection Pipe & 5-Item Pipe Buffering
-   - Added Intersection Pipe (1x1, 5c) as its own buildable item with 4-way
-     round-robin item splitting.
-   - Increased pipe capacity from 1 item to 5 items of a single resource type.
-   - Enforced item isolation on normal pipes: adjacent normal pipes carrying
-     different item types will not connect to each other.
-
-4. Pollution Stage Visuals (25% / 50% / 75% / 100%)
-   - Added tiered atmospheric haze overlays, falling soot/ash flecks starting
-     at 75%, toxic vignette & warning border at 100%, and dynamic terrain
-     degradation across grass, forest, and lake sprites.
-   - Tied eco tiers directly to production speed efficiency (100% -> 85% ->
-     70% -> 55% -> 40%).
-
-5. Machine Inventory & Refund System
-   - Added a 20-slot Machine Inventory: demolishing non-pipe machines stores
-     them for free placement; when at 20/20 capacity, demolishing yields no
-     refund.
-   - Demolishing Pipes and Intersection Pipes refunds 100% of their Coin cost.
-
-6. SMOG INC. Branding & Game Menu
-   - Renamed the game across the HUD, browser title/meta tags, save storage
-     ("smog_inc_save_v2"), and menu overlay to SMOG INC.
-   - Replaced "Pause" with "Menu" in the top HUD and structured the Game Menu
-     to display the game title, description, updated tutorial, dedicated
-     Hotkeys & Controls table, Resume Game, and Restart Factory.
+Every game update, quality-of-life (QoL) change, and bug fix organized by
+version from newest to oldest.
 
 --------------------------------------------------------------------------------
-QUALITY-OF-LIFE (QoL) CHANGES
+v1.8.5 — 1-Connection Auto Pipes, Clean Arrow Placement & Global White Pointer
 --------------------------------------------------------------------------------
-1. Updated Keyboard Shortcuts
-   - Changed the Wire Cable tool shortcut from W to C (freeing W exclusively
-     for WASD camera panning).
-   - Added the I shortcut to switch to Inspect mode.
-   - Kept P (Pipe Redirect), R (Rotate), X (Demolish), +/- (Zoom), and Esc.
+[QoL]
+- Normal Pipe now auto-routes again like before v1.8.4 (no manual rotation
+  needed; Pipe Tool cycles Auto/N/E/S/W), while keeping the v1.8.4 visual and
+  restricting each pipe tile to 1 connection only (1 input & 1 output path, no
+  multi-branching).
+- Normal Pipe direction indicators (bold centered arrowhead-only indicator +
+  amber outlet flange) appear only on machine inputs, machine outputs,
+  corners/turns, and forced redirects.
+- Transferring items on pipes with a direction indicator ride along the outer
+  incoming/outgoing pipe arms so they never overlap the middle-of-tile arrow.
+- Applied the custom white pointer across the entire game interface (top HUD
+  bar, bottom Build Dock/hotbar, Inspector, zoom bar, and menus), while keeping
+  specialized tool pointers (Pipe Tool blue, Wire Cable yellow, Demolish red,
+  Build crosshair) active over the map canvas.
 
-2. Power Coverage Radius on Hover & Placement
-   - Hovering over any existing Solar Panel, Wind Turbine, or Power Pole on
-     the map now renders its 6.5-tile dashed wire range radius.
-   - Placement ghost previews for power generators and poles also display their
-     wire radius before placing.
-
-3. Map-Only Zoom & Custom Sliding UI
-   - Added map zoom controls (55% to 250%) via mouse wheel, +/- keys, and a
-     custom bottom-right sliding zoom bar that scales only the map canvas.
-   - Built custom sliding UI drawers for the collapsible bottom Build Dock,
-     contextual Inspector panel, and right-side Unlocks & Field Guide drawer.
-
-4. Visual Clarity Improvements
-   - Added Pipe Tool (P) click-cycling and drag-to-redirect flow control.
-   - Added directional pipe flow chevrons (bright cyan for forced redirects,
-     yellow for active auto flow) so pipe direction is immediately readable.
-   - Improved Ore Smelter sprite with distinct Top/Back/Bottom left-bay intake
-     flanges.
-   - Added color-coded item indicators across machines for Gold (yellow),
-     Iron (orange/silver), Coal (dark slate), and Water (blue).
+[Optimization]
+- Cached static terrain into a single offscreen layer per eco tier, precomputed
+  lake shimmer coordinates, batched grid hairlines, and viewport-culled entities.
+- Replaced per-frame & per-tick linear grid scans and string keys with O(1) flat
+  spatial grid lookups, cached port templates, pointer-indexed BFS queues, and
+  delta-gated React HUD & autosave updates.
 
 --------------------------------------------------------------------------------
-BUG FIXES
+v1.8.4 — 1-Direction Pipes, 3-Way Junction Pipe & Balance Pass
 --------------------------------------------------------------------------------
-1. Truck Depot Input & Batch Selling Fix
-   - Fixed an issue where Truck Depots could not receive items from adjacent
-     pipes or machines by registering valid cargo intake along the depot's
-     perimeter.
-   - Enforced Truck Depot dispatch & selling strictly in batches of 10 items,
-     with live X/10 progress text, progress bar, and colored cargo crate pips.
+[New Machinery]
+- Junction Pipe (1x1, 5c): 3-way T-junction pipe (press R or Pipe Tool to
+  rotate open arms) that merges 2 incoming streams into 1 outgoing arm OR
+  splits 1 incoming stream equally (50/50) to 2 outgoing arms. Accepts 1 item
+  type (up to 5 buffered).
 
-2. Build Dock Collapse / Re-Show Fix
-   - Fixed a UI bug where hiding the Build Dock also hid its toggle button,
-     leaving no way to reopen the hotbar; anchored the "Show Build Dock" tab
-     above the dock edge so it remains visible and clickable when collapsed.
+[Bug Fixes]
+- Fixed Trommel input ports to 2 inputs (Rich Soil + Water) instead of 3,
+  keeping its 3 dedicated output ports (Raw Gold, Dirt, Recycled Water).
 
-3. Legacy Save Compatibility
-   - Added safe defaults when loading saved factories so older pipe entities
-     properly initialize redirect direction, item counts, and output tracking,
-     and new machine inventory keys (such as Scrubber) backfill cleanly.
+[Balance]
+- Reduced all XP gains from Truck Depot shipments by 50% (Raw Coal: 2 XP,
+  Iron Bolt: 1.5 XP, Iron Plate: 3 XP, Iron Bar: 7 XP, Gold Bar: 16 XP).
+- Normal Pipe now flows strictly in 1 rotatable direction (press R to rotate or
+  drag while building/redirecting) with updated pixel-art directional arrow,
+  inlet collar, and amber outlet flange visuals.
+- Increased starting Coins from 260c to 300c.
+
+--------------------------------------------------------------------------------
+v1.8.3 — Straight-Through Intersections, Need-Based Power & 1.5x Speed
+--------------------------------------------------------------------------------
+[Bug Fixes]
+- Fixed Ore Smelter input description from "(+ coal)" to "+ Coal"
+  (Raw Ore + Water + Coal).
+- Fixed Intersection Pipe routing so items transfer strictly straight
+  vertically (N<->S) or horizontally (E<->W) without turning 90 degrees—supporting
+  two perpendicular lines carrying either the same or different item types.
+- Fixed Boiler input count from 3 inputs down to 2 inputs (Back In & Bottom In).
+- Fixed Discharge Pipe to have 1 rotatable input port (press R to rotate) instead
+  of accepting from all 4 sides.
+
+[QoL]
+- Increased visibility of other power machines' and poles' wire radii when
+  hovering or placing a Power Pole.
+- Hovering over a machine to view its info now automatically closes any
+  previously opened machine Inspector panel.
+- Separated Power and Input onto distinct info lines across tooltips and the
+  machine Inspector.
+
+[Balance]
+- Increased all machine production speeds by 50% (1.5x compared to v1.8.2).
+- Adjusted Air Scrubber output from -1.60 to -0.80 smog/s.
+- Overhauled electrical line distribution: connected machines now receive power
+  according to their individual wattage needs first (or scaled by deficit), and
+  any extra surplus power is shared equally across connected machines.
+
+--------------------------------------------------------------------------------
+v1.8.2 — Menu Submenus, Balance Pass, Tool Pointers & Pipe/Power QoL
+--------------------------------------------------------------------------------
+[Balance]
+- Reduced production speed across all manufacturing, extraction, steam,
+  scrubbing, and shipping machines for steadier factory pacing.
+- Reduced Wind Turbine build cost from 115c to 90c (+65W output).
+
+[QoL]
+- Redesigned Tool & Menu Pointers:
+  * Inspect & Game Menu: White pointer
+  * Pipe Tool: Blue pointer
+  * Wire Cable: Yellow pointer
+  * Demolish: Red pointer
+- Hovering or placing a Power Pole now faintly reveals the wire radius of all
+  other placed power sources and poles on the map.
+- Dragging Wire Cable between two already-connected machines now removes that
+  wire connection cleanly.
+- Intersection Pipes now display two overlapping middle cross-bar indicators
+  (vertical and horizontal) colored by the passing pipe resources, or Blue &
+  Red when hovering/placing.
+- Renamed "Machinery" to "Machinery & Guide" and moved both "Machinery & Guide"
+  and "Restart Factory" into the Game Menu.
+- Rebuilt Game Menu in a vertical layout containing Title, Game Description,
+  Version (v1.8.2), three submenu buttons (Tutorial 1-4, Hotkey, Machinery &
+  Guide) that open an overlapping page with a "Back to Main Menu" button,
+  Resume, and Restart.
+
+[Optimization]
+- Pipe directional chevrons now render only on machine inputs, machine outputs,
+  turns/corners, and forced redirects—keeping straight pipe lines clean.
+- Opening the Game Menu now pauses all simulation ticks, canvas animations,
+  camera panning, and map interactions.
+
+--------------------------------------------------------------------------------
+v1.8.1 — Custom Tool Cursors, Machinery Production Guide & Hotbar Slider
+--------------------------------------------------------------------------------
+[QoL]
+- Added distinct custom SVG map pointers for each active tool:
+  * Inspect (pointer + amber magnifying badge)
+  * Pipe Tool (cyan directional flow chevron)
+  * Wire Cable (sky-blue terminal + lightning bolt)
+  * Demolish (red hazard X reticle)
+  * Build Mode (amber engineering crosshair)
+- Replaced the top HUD "Unlocks" button with "Machinery", opening a dedicated
+  two-tab Machinery drawer ("Production Lines" & "XP Unlocks") covering every
+  manufacturing chain, Molder ratios, Steam Power, Gold Washing, and Waste
+  rules.
+- Streamlined the Game Menu overlay to focus strictly on game basics and
+  hotkeys, directing players to Machinery for detailed production chains.
+- Replaced the native horizontal scrollbar on the bottom item hotbar with a
+  custom draggable track slider, left/right step buttons, and mouse-wheel
+  horizontal scrolling.
+
+--------------------------------------------------------------------------------
+v1.8.0 — Equal Power Grid, Steam Power, Dig Site & Trommel Gold, Industrial Molder
+--------------------------------------------------------------------------------
+[Update]
+- Electricity Overhaul:
+  * Power network output is now divided equally across all connected consuming
+    machines (supplyW / consumerCount).
+  * Slightly increased machine power demands (Drills & Water Pump: -20W, Ore
+    Smelter: -35W, Industrial Molder: -40W, Trommel: -45W, Air Scrubber: -65W,
+    Truck Depot: -10W).
+  * Every machine now shows Power Consumption and Power Received in both the
+    Inspector and Wire overlay—colored green when sufficient, red otherwise.
+- Split Drills & Renamed Molder:
+  * Replaced Ore Drill with dedicated Coal Drill (30c, -20W) and Iron Drill
+    (50c, -20W).
+  * Replaced Press Bar with Industrial Molder (2x1, -40W) featuring selectable
+    Liquid Iron recipes: Bolt (1->2), Bar (1->1), or Plate (2->1). Liquid Gold
+    always molds into Gold Bar (1->1).
+- New Machines & Production Chains:
+  * Dig Site (2x2, 55c, 160 XP, 0W): Placed on grass only; excavates Rich Soil.
+  * Trommel (3x1, 160c, 160 XP, -45W): Washes Rich Soil + Water into Raw Gold,
+    Dirt, and Recycled Water across 3 dedicated output ports.
+  * Boiler (2x1, 75c, 40 XP, 0W): Burns Raw Coal + Water into High-Pressure
+    Steam + smog (no electricity required).
+  * Steam Turbine (2x2, 150c, 40 XP): Converts High-Pressure Steam into +110W
+    electricity + Recycled Water.
+  * Discharge Pipe (1x1, 15c, 0 XP, 0W): Dumps Water, Recycled Water, or Dirt
+    onto the ground with zero environmental/pollution penalty.
+- New Items:
+  * High-Pressure Steam, Recycled Water (dump-only), Dirt (dump-only), Rich Soil,
+    Raw Gold (replaces natural Gold Ore), Iron Bolt (8c), and Iron Plate (18c).
+
+[Balance]
+- Removed all natural Gold Ore veins from the map; Gold is now processed from
+  Rich Soil via Dig Sites and Trommels.
+- Added waste buildup stall: machines producing dumpable waste (Trommel and
+  Steam Turbine) halt production ("Waste Full") until waste is cleared.
+
+[QoL]
+- Added live Machine Hover Tooltip on the map showing machine name, status,
+  inputs, outputs, power received/consumed (green/red), pollution rate, and
+  currently stored items.
+
+--------------------------------------------------------------------------------
+v1.7.0 — Game Menu Overhaul, Branding Cleanup & Documentation
+--------------------------------------------------------------------------------
+[QoL]
+- Renamed the top HUD "Pause" button to "Menu".
+- Reorganized the in-game Menu overlay to clearly present:
+  * Game name (SMOG INC.) and overview description
+  * Updated 4-part tutorial cards
+  * Dedicated Hotkeys & Controls reference table
+  * Resume Game and Restart Factory actions
+
+[Update]
+- Standardized save-data storage key to "smog_inc_save_v2" so all game source,
+  UI, HTML metadata, and save references use SMOG INC.
+- Added readme.txt (setup, run commands, controls, game description, summary)
+  and versioned PATCH_NOTES.txt.
+
+--------------------------------------------------------------------------------
+v1.6.0 — Air Scrubber, Pipe Item Isolation, Shortcut Remap & Power Radius
+--------------------------------------------------------------------------------
+[Update]
+- Added Air Scrubber (2x2, unlocked at 120 XP, 140c): requires Water input and
+  higher power consumption (-55W) to actively scrub smog (-1.60 smog/s).
+- Added 32x32 Air Scrubber sprite, animated spinning fan blades, water level
+  sight-glass indicator, and emerald "Pollution Scrub" readout in Inspector.
+- Enforced normal pipe item isolation: adjacent normal pipes containing
+  different item types no longer connect visually or transfer across types.
+
+[QoL]
+- Remapped Wire Cable shortcut from W to C (freeing W exclusively for WASD
+  camera panning) and added I shortcut for Inspect mode.
+- Hovering over or preview-placing any Solar Panel, Wind Turbine, or Power Pole
+  now displays its 6.5-tile dashed wire radius on the map.
+
+--------------------------------------------------------------------------------
+v1.5.0 — SMOG INC. Rebrand, Build Dock Re-Show Fix & Pause Tutorial
+--------------------------------------------------------------------------------
+[Update]
+- Renamed game branding from Verdant Foundry to SMOG INC. across the HUD and
+  browser title/meta tags.
+- Updated Pause state to show the main tutorial overlay with updated game
+  mechanics plus Resume Game and Restart Factory buttons.
+
+[Bug Fix]
+- Fixed a UI bug where collapsing the bottom Build Dock hid its toggle button,
+  leaving no way to reopen the hotbar; anchored the "Show Build Dock" handle
+  tab above the dock edge so it stays visible and clickable.
+
+--------------------------------------------------------------------------------
+v1.4.0 — Intersection Pipe, Map Zoom, Sliding UI & Item Color Indicators
+--------------------------------------------------------------------------------
+[Update]
+- Added Intersection Pipe (1x1, 5c) as a separate buildable item with balanced
+  round-robin 4-way splitting.
+
+[QoL]
+- Added map-only Zoom In / Zoom Out (55% to 250%) via mouse wheel, +/- keys,
+  and a custom bottom-right sliding zoom bar that leaves HUD sizes untouched.
+- Added custom sliding UI transitions for the collapsible Build Dock, Inspector
+  drawer, and right-hand Unlocks & Field Guide drawer.
+- Made pipe flow direction clearer with prominent directional chevrons (cyan for
+  forced Pipe Tool redirects, yellow for active auto flow).
+- Improved Ore Smelter sprite and port clarity for its 3 left-bay inputs
+  (Top / Back / Bottom).
+- Added per-item color indicators across machines for Gold (yellow), Iron
+  (orange/silver), Coal (dark slate), and Water (blue).
+
+--------------------------------------------------------------------------------
+v1.3.0 — Truck Depot Input Fix & Batch-10 Shipping
+--------------------------------------------------------------------------------
+[Bug Fix]
+- Fixed Truck Depot input port detection so it reliably receives valid cargo
+  (Raw Coal, Iron Bar, Gold Bar) from adjacent pipes or machines on its
+  perimeter.
+
+[Update]
+- Updated Truck Depot dispatch logic to sell only once 10 items are collected,
+  adding live X/10 progress text, progress bar, and colored cargo crate pips.
+
+--------------------------------------------------------------------------------
+v1.2.0 — 5-Item Single-Type Pipe Buffering
+--------------------------------------------------------------------------------
+[Update]
+- Upgraded Pipes to hold up to 5 items at once while remaining restricted to 1
+  item type per pipe tile (with stack count readout on canvas and Inspector).
+
+--------------------------------------------------------------------------------
+v1.1.0 — Pipe Redirect Tool, Pollution Stage Visuals & Machine Inventory
+--------------------------------------------------------------------------------
+[Update]
+- Added Pipe Tool (P) allowing players to click to cycle forced flow direction
+  (Auto/N/E/S/W) or drag across tiles to redirect pipes.
+- Added tiered environmental & atmospheric visuals at 25%, 50%, 75% (falling
+  ash/soot flecks), and 100% pollution (toxic vignette, red warning border,
+  dead forest, and toxic lake water).
+- Added Machine Inventory (max 20 machines): demolishing non-pipe machines
+  stores them for free placement with no refund once at 20/20 capacity.
+- Demolishing Pipes returns 100% of their Coin cost.
+
+--------------------------------------------------------------------------------
+v1.0.0 — Initial Factory Release
+--------------------------------------------------------------------------------
+[Update]
+- Built 32x32 top-down pixel-art factory grid with protected forest border,
+  freshwater lake & shore tiles, and Coal / Iron / Gold ore veins.
+- Implemented core machines & footprints:
+  * Drill (1x1, 1 output, 1 power input)
+  * Water Pump (1x1, 1 output, 1 power input)
+  * Ore Smelter (2x1, 3 inputs, 1 output, 1 power input)
+  * Press Bar (2x1, 1 input, 1 output, 1 power input)
+  * Truck Depot (2x1, 1 input, 1 power input)
+  * Solar Panel (2x2), Wind Turbine (2x2), Power Pole (1x1), Pipe (1x1)
+- Added manual power pole cable wiring, Coin & XP progression, XP unlock
+  milestones, auto-save, and pollution-efficiency mechanics.
 ================================================================================

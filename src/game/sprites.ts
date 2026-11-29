@@ -1,5 +1,5 @@
-import { BASE_TILE_PX } from './constants';
-import { EcoTier, MachineType, TerrainType } from './types';
+import { BASE_TILE_PX, getJunctionOpenDirs } from './constants';
+import { Direction, EcoTier, MachineType, TerrainType } from './types';
 
 type PixelGrid = string[];
 
@@ -296,6 +296,168 @@ export function getPipeSprite(mask: number, isIntersection = false): HTMLCanvasE
   return c;
 }
 
+export function getDirectionalPipeSprite(
+  arms: Direction[],
+  outDir: Direction | null,
+  showArrow: boolean,
+  forced = false
+): HTMLCanvasElement {
+  const armsKey = [...arms].sort((a, b) => a - b).join('');
+  const key = `dpipe:${armsKey}:${outDir ?? 'n'}:${showArrow ? (forced ? 'f' : 'a') : '0'}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+
+  const dark = '#1e293b';
+  const body = '#5b6b80';
+  const hi = '#94a3b8';
+  const inCollar = '#cbd5e1';
+  const outCollar = forced ? '#22d3ee' : '#fbbf24';
+
+  // Center junction elbow/hub
+  ctx.fillStyle = dark;
+  ctx.fillRect(5, 5, 6, 6);
+  ctx.fillStyle = body;
+  ctx.fillRect(6, 6, 4, 4);
+  ctx.fillStyle = hi;
+  ctx.fillRect(7, 7, 2, 2);
+
+  const drawArm = (dir: Direction, isOut: boolean) => {
+    const col = isOut ? outCollar : inCollar;
+    if (dir === 0) {
+      ctx.fillStyle = dark;
+      ctx.fillRect(5, 0, 6, 6);
+      ctx.fillStyle = body;
+      ctx.fillRect(6, 0, 4, 6);
+      ctx.fillStyle = hi;
+      ctx.fillRect(7, 0, 2, 6);
+      ctx.fillStyle = col;
+      ctx.fillRect(5, 1, 6, 1);
+    } else if (dir === 1) {
+      ctx.fillStyle = dark;
+      ctx.fillRect(10, 5, 6, 6);
+      ctx.fillStyle = body;
+      ctx.fillRect(10, 6, 6, 4);
+      ctx.fillStyle = hi;
+      ctx.fillRect(10, 7, 6, 2);
+      ctx.fillStyle = col;
+      ctx.fillRect(14, 5, 1, 6);
+    } else if (dir === 2) {
+      ctx.fillStyle = dark;
+      ctx.fillRect(5, 10, 6, 6);
+      ctx.fillStyle = body;
+      ctx.fillRect(6, 10, 4, 6);
+      ctx.fillStyle = hi;
+      ctx.fillRect(7, 10, 2, 6);
+      ctx.fillStyle = col;
+      ctx.fillRect(5, 14, 6, 1);
+    } else {
+      ctx.fillStyle = dark;
+      ctx.fillRect(0, 5, 6, 6);
+      ctx.fillStyle = body;
+      ctx.fillRect(0, 6, 6, 4);
+      ctx.fillStyle = hi;
+      ctx.fillRect(0, 7, 6, 2);
+      ctx.fillStyle = col;
+      ctx.fillRect(1, 5, 1, 6);
+    }
+  };
+
+  for (const arm of arms) {
+    drawArm(arm, showArrow && outDir !== null && arm === outDir);
+  }
+  if (showArrow && outDir !== null && !arms.includes(outDir)) {
+    drawArm(outDir, true);
+  }
+
+  cache.set(key, c);
+  return c;
+}
+
+export function getJunctionPipeSprite(rotation: Direction): HTMLCanvasElement {
+  const key = `jpipe:${rotation}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+
+  const dark = '#1e293b';
+  const body = '#57687d';
+  const hi = '#94a3b8';
+  const collar = '#22d3ee';
+
+  // Reinforced T-junction center hub
+  ctx.fillStyle = dark;
+  ctx.fillRect(4, 4, 8, 8);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(4, 4, 8, 8);
+  ctx.fillStyle = body;
+  ctx.fillRect(5, 5, 6, 6);
+
+  const openDirs = getJunctionOpenDirs(rotation);
+  for (const d of openDirs) {
+    if (d === 0) {
+      ctx.fillStyle = dark;
+      ctx.fillRect(5, 0, 6, 5);
+      ctx.fillStyle = body;
+      ctx.fillRect(6, 0, 4, 5);
+      ctx.fillStyle = hi;
+      ctx.fillRect(7, 0, 2, 5);
+      ctx.fillStyle = collar;
+      ctx.fillRect(5, 1, 6, 1);
+    } else if (d === 1) {
+      ctx.fillStyle = dark;
+      ctx.fillRect(11, 5, 5, 6);
+      ctx.fillStyle = body;
+      ctx.fillRect(11, 6, 5, 4);
+      ctx.fillStyle = hi;
+      ctx.fillRect(11, 7, 5, 2);
+      ctx.fillStyle = collar;
+      ctx.fillRect(14, 5, 1, 6);
+    } else if (d === 2) {
+      ctx.fillStyle = dark;
+      ctx.fillRect(5, 11, 6, 5);
+      ctx.fillStyle = body;
+      ctx.fillRect(6, 11, 4, 5);
+      ctx.fillStyle = hi;
+      ctx.fillRect(7, 11, 2, 5);
+      ctx.fillStyle = collar;
+      ctx.fillRect(5, 14, 6, 1);
+    } else {
+      ctx.fillStyle = dark;
+      ctx.fillRect(0, 5, 5, 6);
+      ctx.fillStyle = body;
+      ctx.fillRect(0, 6, 5, 4);
+      ctx.fillStyle = hi;
+      ctx.fillRect(0, 7, 5, 2);
+      ctx.fillStyle = collar;
+      ctx.fillRect(1, 5, 1, 6);
+    }
+  }
+
+  // Center T-glyph showing the 3 open arms cleanly
+  ctx.fillStyle = collar;
+  ctx.fillRect(7, 7, 2, 2);
+  for (const d of openDirs) {
+    if (d === 0) ctx.fillRect(7, 5, 2, 2);
+    else if (d === 1) ctx.fillRect(9, 7, 2, 2);
+    else if (d === 2) ctx.fillRect(7, 9, 2, 2);
+    else ctx.fillRect(5, 7, 2, 2);
+  }
+
+  cache.set(key, c);
+  return c;
+}
+
 export function getMachineSprite(
   type: MachineType,
   opts?: { oreKind?: 'coal' | 'iron' | 'gold'; active?: boolean }
@@ -386,16 +548,67 @@ export function getMachineSprite(
       16
     );
   } else if (type === 'pipe') {
-    c = getPipeSprite(10, false);
+    const base = getDirectionalPipeSprite([3, 1], 1, true);
+    c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ictx = c.getContext('2d')!;
+    ictx.imageSmoothingEnabled = false;
+    ictx.drawImage(base, 0, 0, 32, 32);
+    const r = 7.6;
+    ictx.save();
+    ictx.translate(16, 16);
+    ictx.beginPath();
+    ictx.moveTo(r * 1.05, 0);
+    ictx.lineTo(-r * 0.72, -r * 0.94);
+    ictx.lineTo(-r * 0.34, 0);
+    ictx.lineTo(-r * 0.72, r * 0.94);
+    ictx.closePath();
+    ictx.lineJoin = 'round';
+    ictx.lineWidth = 2.6;
+    ictx.strokeStyle = '#090d16';
+    ictx.stroke();
+    ictx.fillStyle = '#fde047';
+    ictx.fill();
+    ictx.restore();
+  } else if (type === 'pipe_junction') {
+    c = getJunctionPipeSprite(0);
   } else if (type === 'pipe_intersection') {
     c = getPipeSprite(15, true);
-  } else if (type === 'drill') {
-    const accent =
-      opts?.oreKind === 'gold'
-        ? '#eab308'
-        : opts?.oreKind === 'iron'
-        ? '#f97316'
-        : '#38bdf8';
+  } else if (type === 'discharge_pipe') {
+    const rows = [
+      '................',
+      '..dddddddddddd..',
+      '.dyyddddddddyyd.',
+      '.dydbbbbbbbbdyd.',
+      '.ddbbssssssbbdd.',
+      'wwwbsddddddsbdd.',
+      'wwwbsddddddsbdd.',
+      'wwwbsddddddsbdd.',
+      'wwwbsddddddsbdd.',
+      'wwwbsddddddsbdd.',
+      'wwwbsddddddsbdd.',
+      '.ddbbssssssbbdd.',
+      '.dydbbbbbbbbdyd.',
+      '.dyyddddddddyyd.',
+      '..dddddddddddd..',
+      '................',
+    ];
+    c = buildCanvasFromMatrix(
+      rows,
+      {
+        d: '#1e293b',
+        y: '#f59e0b',
+        b: '#475569',
+        s: '#0f172a',
+        w: '#38bdf8',
+      },
+      16,
+      16
+    );
+  } else if (type === 'coal_drill' || type === 'iron_drill') {
+    const accent = type === 'iron_drill' ? '#f97316' : '#334155';
+    const body = type === 'iron_drill' ? '#64748b' : '#475569';
     const rows = [
       '................',
       '..dddddddddddd..',
@@ -418,8 +631,8 @@ export function getMachineSprite(
       rows,
       {
         d: '#334155',
-        m: '#64748b',
-        y: '#f59e0b',
+        m: body,
+        y: type === 'iron_drill' ? '#f97316' : '#f59e0b',
         a: accent,
         c: '#e2e8f0',
         s: '#1e293b',
@@ -459,6 +672,136 @@ export function getMachineSprite(
       16,
       16
     );
+  } else if (type === 'dig_site') {
+    // 32x32 (2x2 tiles) Excavation pit with East output chute at (1,0)
+    c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d')!;
+    // Timber retaining frame
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(1, 1, 30, 30);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(2, 2, 28, 28);
+    // Rich soil pit
+    ctx.fillStyle = '#3f1d0b';
+    ctx.fillRect(4, 4, 24, 24);
+    ctx.fillStyle = '#5c2d12';
+    ctx.fillRect(6, 6, 20, 20);
+    ctx.fillStyle = '#92400e';
+    ctx.fillRect(8, 9, 6, 5);
+    ctx.fillRect(17, 16, 7, 6);
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(10, 18, 4, 4);
+    ctx.fillRect(18, 8, 5, 4);
+    // Conveyor chute to top-right East port (lx:1, ly:0)
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(18, 4, 12, 8);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(19, 5, 10, 6);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(29, 5, 3, 6);
+  } else if (type === 'trommel') {
+    // 48x16 (3x1 tiles) Rotary Trommel Washer
+    c = document.createElement('canvas');
+    c.width = 48;
+    c.height = 16;
+    const ctx = c.getContext('2d')!;
+    // Steel frame
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(1, 1, 46, 14);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(2, 2, 44, 12);
+    // Left tile (0..15): 2 input flanges (West & South)
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(0, 5, 3, 6);
+    ctx.fillRect(5, 13, 6, 3);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(3, 3, 11, 10);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(5, 5, 7, 6);
+    // Middle tile (16..31): Rotary perforated drum + N(Dirt)/S(Waste H2O) chutes
+    ctx.fillStyle = '#a16207'; // North Dirt chute
+    ctx.fillRect(21, 0, 6, 3);
+    ctx.fillStyle = '#2dd4bf'; // South Recycled H2O chute
+    ctx.fillRect(21, 13, 6, 3);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(16, 3, 16, 10);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(17, 4, 14, 8);
+    ctx.fillStyle = '#334155';
+    for (let dx = 19; dx <= 29; dx += 3) {
+      ctx.fillRect(dx, 5, 1, 6);
+    }
+    // Right tile (32..47): Gold sluice pan + East Gold Out spout
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(34, 3, 11, 10);
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(36, 5, 7, 6);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(45, 5, 3, 6);
+  } else if (type === 'boiler') {
+    // 32x16 (2x1 tiles) Coal-Fired Steam Boiler
+    c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 16;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(1, 1, 30, 14);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(2, 2, 28, 12);
+    // Left bay intake flanges (West & South — 2 inputs)
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(0, 5, 3, 6);
+    ctx.fillRect(5, 13, 6, 3);
+    // Firebox chamber
+    ctx.fillStyle = '#7c2d12';
+    ctx.fillRect(4, 3, 10, 10);
+    ctx.fillStyle = opts?.active ? '#f97316' : '#451a03';
+    ctx.fillRect(5, 5, 8, 6);
+    // Pressurized Steam tank (right bay)
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(15, 3, 13, 10);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(16, 4, 11, 8);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(18, 5, 7, 2);
+    // Steam outlet spout (East)
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(29, 5, 3, 6);
+    // Smokestack
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(9, 0, 3, 3);
+  } else if (type === 'steam_turbine') {
+    // 32x32 (2x2 tiles) High-Pressure Steam Turbine
+    c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(1, 1, 30, 30);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(2, 2, 28, 28);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(3, 3, 26, 26);
+    // Top-left West Steam Intake Flange (lx:0, ly:0, dir:3)
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 5, 3, 6);
+    // Top-right East Recycled Water Outlet (lx:1, ly:0, dir:1)
+    ctx.fillStyle = '#2dd4bf';
+    ctx.fillRect(29, 5, 3, 6);
+    // Copper turbine barrel
+    ctx.fillStyle = '#92400e';
+    ctx.fillRect(5, 6, 12, 20);
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(6, 7, 10, 18);
+    // Dynamo generator coils (right half)
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(18, 6, 10, 20);
+    ctx.fillStyle = opts?.active ? '#38bdf8' : '#475569';
+    ctx.fillRect(20, 8, 6, 16);
+    ctx.fillStyle = opts?.active ? '#fef08a' : '#94a3b8';
+    ctx.fillRect(22, 10, 2, 12);
   } else if (type === 'ore_smelter') {
     // 32x16 (2x1 tiles)
     c = document.createElement('canvas');
@@ -500,8 +843,8 @@ export function getMachineSprite(
     ctx.fillStyle = '#334155';
     ctx.fillRect(18, 0, 3, 3);
     ctx.fillRect(23, 0, 3, 3);
-  } else if (type === 'press_bar') {
-    // 32x16 (2x1 tiles)
+  } else if (type === 'molder') {
+    // 32x16 (2x1 tiles) Industrial Molder
     c = document.createElement('canvas');
     c.width = 32;
     c.height = 16;
@@ -515,14 +858,14 @@ export function getMachineSprite(
     ctx.fillRect(0, 5, 3, 6);
     ctx.fillStyle = '#f59e0b';
     ctx.fillRect(29, 5, 3, 6);
-    // Hydraulic press head (left)
+    // Hydraulic mold press head (left)
     ctx.fillStyle = '#94a3b8';
     ctx.fillRect(4, 3, 10, 10);
     ctx.fillStyle = '#f59e0b';
     ctx.fillRect(5, 4, 8, 2);
     ctx.fillStyle = opts?.active ? '#fb923c' : '#334155';
     ctx.fillRect(6, 7, 6, 4);
-    // Roller & bar ejection bed (right)
+    // Casting ejection bed (right)
     ctx.fillStyle = '#334155';
     ctx.fillRect(16, 4, 12, 8);
     ctx.fillStyle = '#cbd5e1';

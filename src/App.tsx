@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { BuildDock } from './components/BuildDock';
-import { GameCanvas } from './components/GameCanvas';
+import { CanvasHoverInfo, GameCanvas } from './components/GameCanvas';
 import { InspectorPanel } from './components/InspectorPanel';
-import { TechModal } from './components/TechModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { TopHud } from './components/TopHud';
 import { soundFX } from './game/audio';
 import {
+  createEmptyBuffers,
   createEmptyInventory,
+  getJunctionOpenDirs,
   GRID_COLS,
   GRID_ROWS,
   isPipeMachine,
   MACHINE_CATALOG,
   MAX_MACHINE_INVENTORY,
   RENDER_TILE_PX,
+  RESOURCE_META,
   STORAGE_KEY,
   UNLOCK_MILESTONES,
 } from './game/constants';
+import { INSPECT_CURSOR } from './game/cursors';
 import {
   canConnectWire,
   canPlaceMachine,
@@ -25,6 +28,7 @@ import {
   createMachineEntity,
   getMachineAt,
   getTotalInventoryCount,
+  hasWireBetween,
   nextId,
   solvePowerGrid,
   stepSimulation,
@@ -37,7 +41,9 @@ import {
   InventoryMachineType,
   MachineEntity,
   MachineInventory,
+  MolderRecipe,
   PowerWire,
+  ResourceType,
   ToolMode,
 } from './game/types';
 
@@ -75,15 +81,10 @@ export default function App() {
   const [toolMode, setToolMode] = useState<ToolMode>({ kind: 'select' });
   const [placementRotation, setPlacementRotation] = useState<Direction>(0);
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
-  const [showTechModal, setShowTechModal] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [mapZoom, setMapZoom] = useState(0.9);
   const [muted, setMuted] = useState(false);
-  const [hoverInfo, setHoverInfo] = useState<{
-    tx: number;
-    ty: number;
-    reason?: string;
-  } | null>(null);
+  const [hoverInfo, setHoverInfo] = useState<CanvasHoverInfo | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Synced HUD state snapshot
@@ -117,6 +118,8 @@ export default function App() {
 
   const lastUnlockedXpRef = useRef<number>(0);
   const lastPollutionTierRef = useRef<EcoTier>('Clean');
+  const selectedMachineIdRef = useRef<string | null>(selectedMachineId);
+  selectedMachineIdRef.current = selectedMachineId;
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -130,19 +133,39 @@ export default function App() {
 
   const syncHudFromRef = useCallback(() => {
     const s = gameStateRef.current;
-    setHud({
-      mode: s.mode,
-      simSpeed: s.simSpeed,
-      coins: s.coins,
-      xp: s.xp,
-      inventory: { ...s.inventory },
-      inventoryCount: getTotalInventoryCount(s.inventory),
-      totalSupplyW: s.totalSupplyW,
-      totalDemandW: s.totalDemandW,
-      pollution: s.pollution,
-      ecoTier: s.ecoTier,
-      efficiency: s.efficiency,
-      tick: s.tickCount,
+    const invCount = getTotalInventoryCount(s.inventory);
+    const hasInspector = selectedMachineIdRef.current !== null;
+
+    setHud((prev) => {
+      if (
+        !hasInspector &&
+        prev.mode === s.mode &&
+        prev.simSpeed === s.simSpeed &&
+        prev.coins === s.coins &&
+        prev.xp === s.xp &&
+        prev.inventoryCount === invCount &&
+        prev.totalSupplyW === s.totalSupplyW &&
+        prev.totalDemandW === s.totalDemandW &&
+        prev.ecoTier === s.ecoTier &&
+        prev.efficiency === s.efficiency &&
+        Math.round(prev.pollution * 10) === Math.round(s.pollution * 10)
+      ) {
+        return prev;
+      }
+      return {
+        mode: s.mode,
+        simSpeed: s.simSpeed,
+        coins: s.coins,
+        xp: s.xp,
+        inventory: prev.inventoryCount === invCount && !hasInspector ? prev.inventory : { ...s.inventory },
+        inventoryCount: invCount,
+        totalSupplyW: s.totalSupplyW,
+        totalDemandW: s.totalDemandW,
+        pollution: s.pollution,
+        ecoTier: s.ecoTier,
+        efficiency: s.efficiency,
+        tick: s.tickCount,
+      };
     });
 
     // Check newly reached unlock milestones for notification
@@ -202,8 +225,9 @@ export default function App() {
     return () => window.removeEventListener('resize', centerCamera);
   }, [centerCamera]);
 
-  // Simulation interval (200ms) + Auto-save every 3s
+  // Simulation interval (200ms) + Auto-save every 3s (only when state changed)
   useEffect(() => {
+    let lastSavedSig = '';
     const interval = setInterval(() => {
       const s = gameStateRef.current;
       if (s.mode === 'PLAYING') {
@@ -215,6 +239,9 @@ export default function App() {
     const saveInterval = setInterval(() => {
       const s = gameStateRef.current;
       if (s.mode === 'PLAYING' || s.mode === 'PAUSED') {
+        const invCount = getTotalInventoryCount(s.inventory);
+        const sig = `${s.tickCount}:${s.coins}:${s.xp}:${invCount}:${s.wires.length}:${Object.keys(s.machines).length}`;
+        if (sig === lastSavedSig) return;
         try {
           const payload: SavedPayload = {
             coins: s.coins,
@@ -225,6 +252,7 @@ export default function App() {
             wires: s.wires,
           };
           localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          lastSavedSig = sig;
           setHasSavedFactory(true);
         } catch {
           // ignore storage quota errors
@@ -238,13 +266,27 @@ export default function App() {
     };
   }, [syncHudFromRef]);
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts (paused when Menu is open except Escape to resume)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (gameStateRef.current.mode === 'TITLE_MENU') return;
+      const mode = gameStateRef.current.mode;
+      if (mode === 'TITLE_MENU') return;
 
       const k = e.key.toLowerCase();
+      if (k === 'escape') {
+        if (mode === 'PAUSED') {
+          gameStateRef.current.mode = 'PLAYING';
+          syncHudFromRef();
+        } else {
+          setToolMode({ kind: 'select' });
+          setSelectedMachineId(null);
+        }
+        return;
+      }
+
+      if (mode !== 'PLAYING') return;
+
       if (k === 'r') {
         setPlacementRotation((prev) => ((prev + 1) % 4) as Direction);
       } else if (k === 'i') {
@@ -259,15 +301,6 @@ export default function App() {
         applyMapZoom(cameraRef.current.zoom + 0.15);
       } else if (k === '-') {
         applyMapZoom(cameraRef.current.zoom - 0.15);
-      } else if (k === 'escape') {
-        if (gameStateRef.current.mode === 'PAUSED') {
-          gameStateRef.current.mode = 'PLAYING';
-          syncHudFromRef();
-        } else {
-          setToolMode({ kind: 'select' });
-          setSelectedMachineId(null);
-          setShowTechModal(false);
-        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -295,11 +328,32 @@ export default function App() {
       fresh.inventory = { ...createEmptyInventory(), ...(saved.inventory ?? {}) };
       fresh.pollution = saved.pollution ?? 0;
       fresh.machines = saved.machines;
-      // Ensure legacy saved pipes have pipeRedirectDir, pipeCount, and pipeLastOutDir initialized
+      // Migrate legacy machine types and backfill new fields
       for (const m of Object.values(fresh.machines)) {
+        const rawType = m.type as string;
+        if (rawType === 'drill') {
+          m.type = m.oreKind === 'coal' ? 'coal_drill' : 'iron_drill';
+          m.oreKind = m.oreKind === 'coal' ? 'coal' : 'iron';
+        } else if (rawType === 'press_bar') {
+          m.type = 'molder';
+        }
+        m.buffers = { ...createEmptyBuffers(), ...(m.buffers ?? {}) };
+        if (m.powerReceivedW === undefined) m.powerReceivedW = 0;
+        if (m.steamTimer === undefined) m.steamTimer = 0;
+        if (m.molderRecipe === undefined) m.molderRecipe = 'bar';
         if (m.pipeRedirectDir === undefined) m.pipeRedirectDir = null;
         if (m.pipeLastOutDir === undefined) m.pipeLastOutDir = null;
         if (m.pipeCount === undefined) m.pipeCount = m.pipeItem ? 1 : 0;
+        if (m.pipeVertItem === undefined) m.pipeVertItem = null;
+        if (m.pipeVertCount === undefined) m.pipeVertCount = 0;
+        if (m.pipeVertProgress === undefined) m.pipeVertProgress = 0;
+        if (m.pipeVertFromDir === undefined) m.pipeVertFromDir = null;
+        if (m.pipeVertStepCooldown === undefined) m.pipeVertStepCooldown = 0;
+        if (m.pipeHorzItem === undefined) m.pipeHorzItem = null;
+        if (m.pipeHorzCount === undefined) m.pipeHorzCount = 0;
+        if (m.pipeHorzProgress === undefined) m.pipeHorzProgress = 0;
+        if (m.pipeHorzFromDir === undefined) m.pipeHorzFromDir = null;
+        if (m.pipeHorzStepCooldown === undefined) m.pipeHorzStepCooldown = 0;
       }
       fresh.wires = saved.wires ?? [];
       lastUnlockedXpRef.current = saved.xp;
@@ -316,13 +370,14 @@ export default function App() {
   };
 
   const handlePlaceMachine = useCallback(
-    (x: number, y: number) => {
+    (x: number, y: number, overrideRotation?: Direction) => {
       if (toolMode.kind !== 'build') return;
       const s = gameStateRef.current;
-      const check = canPlaceMachine(s, x, y, toolMode.machineType, placementRotation);
+      const rot = overrideRotation ?? placementRotation;
+      const check = canPlaceMachine(s, x, y, toolMode.machineType, rot);
       if (!check.valid) {
-        if (check.reason) showToast(check.reason);
-        soundFX.playError();
+        if (check.reason && overrideRotation === undefined) showToast(check.reason);
+        if (overrideRotation === undefined) soundFX.playError();
         return;
       }
       const spec = MACHINE_CATALOG[toolMode.machineType];
@@ -331,7 +386,7 @@ export default function App() {
         toolMode.machineType,
         x,
         y,
-        placementRotation,
+        rot,
         cell.terrain
       );
       if (
@@ -357,17 +412,23 @@ export default function App() {
     (x: number, y: number, forcedDir?: Direction | null) => {
       const s = gameStateRef.current;
       const target = getMachineAt(s.machines, x, y);
-      if (!target || !isPipeMachine(target.type)) return;
-      if (forcedDir !== undefined) {
-        target.pipeRedirectDir = forcedDir;
-      } else {
-        // Cycle Auto -> N (0) -> E (1) -> S (2) -> W (3) -> Auto (null)
-        if (target.pipeRedirectDir === null) target.pipeRedirectDir = 0;
-        else if (target.pipeRedirectDir === 3) target.pipeRedirectDir = null;
-        else target.pipeRedirectDir = ((target.pipeRedirectDir + 1) % 4) as Direction;
+      if (!target) return;
+      if (target.type === 'pipe') {
+        if (forcedDir !== undefined) {
+          target.pipeRedirectDir = forcedDir;
+        } else {
+          if (target.pipeRedirectDir === null) target.pipeRedirectDir = 0;
+          else if (target.pipeRedirectDir === 3) target.pipeRedirectDir = null;
+          else target.pipeRedirectDir = ((target.pipeRedirectDir + 1) % 4) as Direction;
+        }
+        target.pipeLastOutDir = null;
+        soundFX.playPlace();
+        syncHudFromRef();
+      } else if (target.type === 'pipe_junction') {
+        target.rotation = ((target.rotation + 1) % 4) as Direction;
+        soundFX.playPlace();
+        syncHudFromRef();
       }
-      soundFX.playPlace();
-      syncHudFromRef();
     },
     [syncHudFromRef]
   );
@@ -419,6 +480,23 @@ export default function App() {
   const handleConnectWire = useCallback(
     (fromId: string, toId: string) => {
       const s = gameStateRef.current;
+      if (fromId !== toId && hasWireBetween(s.wires, fromId, toId)) {
+        s.wires = s.wires.filter(
+          (w) =>
+            !(
+              (w.fromId === fromId && w.toId === toId) ||
+              (w.fromId === toId && w.toId === fromId)
+            )
+        );
+        const power = solvePowerGrid(s.machines, s.wires);
+        s.networks = power.networks;
+        s.totalSupplyW = power.totalSupplyW;
+        s.totalDemandW = power.totalDemandW;
+        soundFX.playDemolish();
+        showToast('Removed wire connection');
+        syncHudFromRef();
+        return;
+      }
       const check = canConnectWire(s, fromId, toId);
       if (!check.valid) {
         if (check.reason && fromId !== toId) {
@@ -456,12 +534,34 @@ export default function App() {
     [syncHudFromRef]
   );
 
+  const handleChangeMolderRecipe = useCallback(
+    (machineId: string, recipe: MolderRecipe) => {
+      const s = gameStateRef.current;
+      const m = s.machines[machineId];
+      if (!m || m.type !== 'molder') return;
+      m.molderRecipe = recipe;
+      soundFX.playPlace();
+      syncHudFromRef();
+    },
+    [syncHudFromRef]
+  );
+
   const handleResetFactory = () => {
     localStorage.removeItem(STORAGE_KEY);
     setHasSavedFactory(false);
     handleStartNew();
     showToast('Factory reset to clean valley');
   };
+
+  const handleHoverInfo = useCallback(
+    (info: CanvasHoverInfo | null) => {
+      setHoverInfo(info);
+      if (info?.machineId && selectedMachineId && info.machineId !== selectedMachineId) {
+        setSelectedMachineId(null);
+      }
+    },
+    [selectedMachineId]
+  );
 
   const selectedMachine =
     selectedMachineId ? gameStateRef.current.machines[selectedMachineId] : undefined;
@@ -471,7 +571,10 @@ export default function App() {
       : undefined;
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0e1318] overflow-hidden">
+    <div
+      className="app-white-cursor h-screen w-screen flex flex-col bg-[#0e1318] overflow-hidden"
+      style={{ '--inspect-cursor': INSPECT_CURSOR } as React.CSSProperties}
+    >
       <TopHud
         coins={hud.coins}
         xp={hud.xp}
@@ -486,11 +589,16 @@ export default function App() {
         muted={muted}
         onTogglePause={() => {
           const s = gameStateRef.current;
-          if (s.mode === 'PLAYING') s.mode = 'PAUSED';
-          else if (s.mode === 'PAUSED') s.mode = 'PLAYING';
+          if (s.mode === 'PLAYING') {
+            s.mode = 'PAUSED';
+            setHoverInfo(null);
+          } else if (s.mode === 'PAUSED') {
+            s.mode = 'PLAYING';
+          }
           syncHudFromRef();
         }}
         onToggleSpeed={() => {
+          if (gameStateRef.current.mode !== 'PLAYING') return;
           const s = gameStateRef.current;
           s.simSpeed = s.simSpeed === 1 ? 2 : 1;
           syncHudFromRef();
@@ -499,9 +607,9 @@ export default function App() {
           soundFX.muted = !muted;
           setMuted(!muted);
         }}
-        onOpenTech={() => setShowTechModal(true)}
-        onResetCamera={centerCamera}
-        onResetFactory={handleResetFactory}
+        onResetCamera={() => {
+          if (gameStateRef.current.mode === 'PLAYING') centerCamera();
+        }}
       />
 
       {/* Main Canvas Stage */}
@@ -517,15 +625,15 @@ export default function App() {
           onRedirectPipe={handleRedirectPipe}
           onDemolishAt={handleDemolishAt}
           onConnectWire={handleConnectWire}
-          onHoverInfo={setHoverInfo}
+          onHoverInfo={handleHoverInfo}
           onZoomChange={setMapZoom}
         />
 
         {/* Subtle Hover Coordinate / Validation Readout */}
-        {hoverInfo && hud.mode !== 'TITLE_MENU' && (
+        {hoverInfo && hud.mode === 'PLAYING' && (
           <div
             className={`pointer-events-none absolute left-3 bottom-3 px-2.5 py-1 rounded bg-[#141a21]/90 border border-white/10 text-xs font-mono text-slate-300 tabular-nums transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-              dockCollapsed ? 'translate-y-0' : '-translate-y-[124px]'
+              dockCollapsed ? 'translate-y-0' : '-translate-y-[148px]'
             }`}
           >
             <span>
@@ -538,10 +646,10 @@ export default function App() {
         )}
 
         {/* Map-Only Zoom In / Zoom Out Custom Sliding Control */}
-        {hud.mode !== 'TITLE_MENU' && (
+        {hud.mode === 'PLAYING' && (
           <div
             className={`absolute right-3 bottom-3 z-20 flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#141a21]/95 backdrop-blur-sm border border-white/15 shadow-lg transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-              dockCollapsed ? 'translate-y-0' : '-translate-y-[124px]'
+              dockCollapsed ? 'translate-y-0' : '-translate-y-[148px]'
             }`}
           >
             <button
@@ -578,6 +686,213 @@ export default function App() {
           </div>
         )}
 
+        {/* Floating Machine Hover Info Tooltip */}
+        {hoverInfo?.machineId && hud.mode === 'PLAYING' && (() => {
+          const hm = gameStateRef.current.machines[hoverInfo.machineId];
+          if (!hm) return null;
+          const spec = MACHINE_CATALOG[hm.type];
+          const isConsumer = spec.powerDelta < 0;
+          const isGenerator = spec.powerDelta > 0;
+          const reqW = isConsumer ? Math.abs(spec.powerDelta) : 0;
+          const recvW = hm.powerReceivedW ?? 0;
+          const powerOk = !isConsumer || recvW + 0.001 >= reqW;
+          const net = hm.networkId != null ? gameStateRef.current.networks[hm.networkId] : undefined;
+
+          const vw = viewportRef.current?.clientWidth ?? 1200;
+          const vh = viewportRef.current?.clientHeight ?? 700;
+          const cardW = 264;
+          const cardH = 178;
+          const left = Math.max(10, Math.min(vw - cardW - 12, hoverInfo.screenX + 18));
+          const top = Math.max(10, Math.min(vh - cardH - 12, hoverInfo.screenY + 18));
+
+          const bufEntries = (Object.keys(hm.buffers) as ResourceType[]).filter(
+            (rk) => hm.buffers[rk] > 0
+          );
+
+          return (
+            <div
+              className="pointer-events-none absolute z-20 w-[264px] bg-[#141a21]/95 backdrop-blur-sm border border-white/15 rounded-lg p-2.5 shadow-xl text-[11px] select-none"
+              style={{ left, top }}
+            >
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
+                <span className="font-semibold text-slate-100 truncate">
+                  {spec.name} ({hm.width}x{hm.height})
+                </span>
+                <span
+                  className={`font-mono font-bold shrink-0 ${
+                    hm.status === 'Active'
+                      ? 'text-emerald-400'
+                      : hm.status === 'Unpowered' || hm.status === 'Waste Full'
+                      ? 'text-red-400'
+                      : 'text-amber-300'
+                  }`}
+                >
+                  {hm.status}
+                </span>
+              </div>
+
+              <div className="pt-1.5 space-y-1 text-slate-300">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400">Input</span>
+                  <span className="font-mono text-right truncate">{spec.inputSummary}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400">Output</span>
+                  <span className="font-mono text-right truncate">
+                    {hm.type === 'molder'
+                      ? `Iron ${hm.molderRecipe.toUpperCase()} / Gold BAR`
+                      : spec.outputSummary}
+                  </span>
+                </div>
+
+                {isConsumer && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Power</span>
+                    <span
+                      className={`font-mono font-bold tabular-nums ${
+                        powerOk ? 'text-emerald-400' : 'text-red-400'
+                      }`}
+                    >
+                      {recvW.toFixed(1)}W / {reqW}W
+                    </span>
+                  </div>
+                )}
+
+                {isGenerator && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Power</span>
+                    <span
+                      className={`font-mono font-bold tabular-nums ${
+                        recvW > 0 ? 'text-emerald-400' : 'text-red-400'
+                      }`}
+                    >
+                      +{recvW.toFixed(0)}W
+                      {net && net.consumerCount > 0
+                        ? net.supplyW >= net.demandW
+                          ? ` (${net.consumerCount} mach · +${net.extraPerMachineW.toFixed(1)}W)`
+                          : ` (${Math.round(net.ratio * 100)}% of ${net.demandW}W)`
+                        : ''}
+                    </span>
+                  </div>
+                )}
+
+                {hm.type === 'power_pole' && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Power</span>
+                    <span className="font-mono text-sky-300">Relay (0W)</span>
+                  </div>
+                )}
+
+                {!isConsumer && !isGenerator && !isPipeMachine(hm.type) && hm.type !== 'power_pole' && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Power</span>
+                    <span className="font-mono text-emerald-400">0W (None Required)</span>
+                  </div>
+                )}
+
+                {spec.pollutionPerTick !== 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">
+                      {spec.pollutionPerTick < 0 ? 'Scrub' : 'Smog'}
+                    </span>
+                    <span
+                      className={`font-mono tabular-nums ${
+                        spec.pollutionPerTick < 0 ? 'text-emerald-400' : 'text-slate-300'
+                      }`}
+                    >
+                      {spec.pollutionPerTick > 0
+                        ? `+${spec.pollutionPerTick.toFixed(2)}`
+                        : spec.pollutionPerTick.toFixed(2)}
+                      /s
+                    </span>
+                  </div>
+                )}
+
+                {hm.type === 'pipe' && (() => {
+                  const dirName =
+                    hm.pipeRedirectDir === null
+                      ? 'Auto'
+                      : hm.pipeRedirectDir === 0
+                      ? 'North'
+                      : hm.pipeRedirectDir === 1
+                      ? 'East'
+                      : hm.pipeRedirectDir === 2
+                      ? 'South'
+                      : 'West';
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">Flow</span>
+                        <span className="font-mono text-cyan-300">{dirName}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">Carried</span>
+                        <span className="font-mono text-amber-300 tabular-nums">
+                          {hm.pipeItem && hm.pipeCount > 0
+                            ? `${RESOURCE_META[hm.pipeItem].label} ×${hm.pipeCount}/5`
+                            : 'Empty (0/5)'}
+                        </span>
+                      </div>
+                    </>
+                  );
+                })()}
+
+                {hm.type === 'pipe_junction' && (() => {
+                  const arms = getJunctionOpenDirs(hm.rotation)
+                    .map((d) => ['N', 'E', 'S', 'W'][d])
+                    .join('/');
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">3-Way Arms</span>
+                        <span className="font-mono text-cyan-300">{arms}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">Carried (1 type)</span>
+                        <span className="font-mono text-amber-300 tabular-nums">
+                          {hm.pipeItem && hm.pipeCount > 0
+                            ? `${RESOURCE_META[hm.pipeItem].label} ×${hm.pipeCount}/5`
+                            : 'Empty (0/5)'}
+                        </span>
+                      </div>
+                    </>
+                  );
+                })()}
+
+                {hm.type === 'pipe_intersection' && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400">Vertical (N↔S)</span>
+                      <span className="font-mono text-amber-300 tabular-nums">
+                        {hm.pipeVertItem && hm.pipeVertCount > 0
+                          ? `${RESOURCE_META[hm.pipeVertItem].label} ×${hm.pipeVertCount}/5`
+                          : 'Empty (0/5)'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400">Horizontal (E↔W)</span>
+                      <span className="font-mono text-amber-300 tabular-nums">
+                        {hm.pipeHorzItem && hm.pipeHorzCount > 0
+                          ? `${RESOURCE_META[hm.pipeHorzItem].label} ×${hm.pipeHorzCount}/5`
+                          : 'Empty (0/5)'}
+                      </span>
+                    </div>
+                  </>
+                )}
+
+                {bufEntries.length > 0 && (
+                  <div className="pt-1 border-t border-white/10 font-mono text-[10px] text-amber-300 truncate">
+                    Stored:{' '}
+                    {bufEntries
+                      .map((rk) => `${RESOURCE_META[rk].short}×${hm.buffers[rk]}`)
+                      .join(' · ')}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Transient Action / Unlock Toast */}
         {toastMsg && (
           <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded bg-[#141a21]/95 border border-amber-400/40 text-xs font-medium text-amber-300 shadow-lg">
@@ -601,6 +916,7 @@ export default function App() {
               totalInventory={hud.inventoryCount}
               onClose={() => setSelectedMachineId(null)}
               onRedirectPipe={handleRedirectPipe}
+              onChangeMolderRecipe={handleChangeMolderRecipe}
               onDisconnectWires={handleDisconnectWires}
               onDemolish={demolishMachineById}
             />
@@ -609,7 +925,7 @@ export default function App() {
 
       </main>
 
-      {hud.mode !== 'TITLE_MENU' && (
+      {hud.mode === 'PLAYING' && (
         <BuildDock
           toolMode={toolMode}
           placementRotation={placementRotation}
@@ -623,22 +939,18 @@ export default function App() {
         />
       )}
 
-      <TechModal
-        open={showTechModal}
-        xp={hud.xp}
-        onClose={() => setShowTechModal(false)}
-      />
-
       {(hud.mode === 'TITLE_MENU' || hud.mode === 'PAUSED') && (
         <TitleOverlay
           mode={hud.mode}
           hasSavedFactory={hasSavedFactory}
+          xp={hud.xp}
           onStartNew={handleStartNew}
           onContinue={handleContinue}
           onResume={() => {
             gameStateRef.current.mode = 'PLAYING';
             syncHudFromRef();
           }}
+          onRestart={handleResetFactory}
         />
       )}
     </div>

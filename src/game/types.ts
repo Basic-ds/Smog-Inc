@@ -12,17 +12,26 @@ export type TerrainType =
 export type MachineType =
   | 'solar_panel'
   | 'wind_turbine'
+  | 'steam_turbine'
+  | 'boiler'
   | 'power_pole'
   | 'pipe'
+  | 'pipe_junction'
   | 'pipe_intersection'
-  | 'drill'
+  | 'discharge_pipe'
+  | 'coal_drill'
+  | 'iron_drill'
   | 'water_pump'
+  | 'dig_site'
+  | 'trommel'
   | 'ore_smelter'
-  | 'press_bar'
+  | 'molder'
   | 'scrubber'
   | 'truck_depot';
 
 export type Direction = 0 | 1 | 2 | 3; // 0=North, 1=East, 2=South, 3=West
+
+export type MolderRecipe = 'bar' | 'bolt' | 'plate';
 
 export type ToolMode =
   | { kind: 'select' }
@@ -33,17 +42,26 @@ export type ToolMode =
 
 export type ResourceType =
   | 'water'
+  | 'recycled_water'
+  | 'high_pressure_steam'
+  | 'rich_soil'
+  | 'dirt'
   | 'raw_coal'
   | 'raw_iron'
   | 'raw_gold'
   | 'liquid_iron'
   | 'liquid_gold'
+  | 'iron_bolt'
+  | 'iron_plate'
   | 'iron_bar'
   | 'gold_bar';
 
 export type EcoTier = 'Clean' | 'Hazy' | 'Polluted' | 'Severe' | 'Toxic';
 
-export type InventoryMachineType = Exclude<MachineType, 'pipe' | 'pipe_intersection'>;
+export type InventoryMachineType = Exclude<
+  MachineType,
+  'pipe' | 'pipe_junction' | 'pipe_intersection'
+>;
 export type MachineInventory = Record<InventoryMachineType, number>;
 
 export interface GridCell {
@@ -55,11 +73,17 @@ export interface GridCell {
 
 export interface MachineBuffers {
   water: number;
+  recycled_water: number;
+  high_pressure_steam: number;
+  rich_soil: number;
+  dirt: number;
   raw_coal: number;
   raw_iron: number;
   raw_gold: number;
   liquid_iron: number;
   liquid_gold: number;
+  iron_bolt: number;
+  iron_plate: number;
   iron_bar: number;
   gold_bar: number;
 }
@@ -70,9 +94,13 @@ export type MachineStatusReason =
   | 'Unpowered'
   | 'Low Power'
   | 'Needs Ore'
+  | 'Needs Soil'
+  | 'Needs Coal'
+  | 'Needs Steam'
   | 'Needs Water'
   | 'Needs Liquid'
   | 'Output Full'
+  | 'Waste Full'
   | 'Waiting Cargo';
 
 export interface PortSpec {
@@ -81,6 +109,7 @@ export interface PortSpec {
   dir: Direction; // local outward direction
   kind: 'input' | 'output';
   label: string;
+  outputs?: ResourceType[]; // optional filter for multi-output machines like Trommel
 }
 
 export interface WorldPort {
@@ -91,6 +120,7 @@ export interface WorldPort {
   ny: number;
   kind: 'input' | 'output';
   label: string;
+  outputs?: ResourceType[];
 }
 
 export interface MachineEntity {
@@ -101,16 +131,19 @@ export interface MachineEntity {
   width: number; // world width in tiles
   height: number; // world height in tiles
   rotation: Direction; // 0, 1, 2, 3 (90 deg steps)
-  oreKind?: 'coal' | 'iron' | 'gold';
+  oreKind?: 'coal' | 'iron';
   buffers: MachineBuffers;
   progress: number;
   powerRatio: number;
+  powerReceivedW: number;
   isPowered: boolean;
   networkId: number | null;
   status: MachineStatusReason;
   smeltBoostTicks: number;
+  steamTimer: number;
+  molderRecipe: MolderRecipe;
   totalShipped: number;
-  // Pipe state (only used when type === 'pipe': max 5 items of 1 item type)
+  // Pipe state (max 5 items of 1 item type)
   pipeItem: ResourceType | null;
   pipeCount: number;
   pipeProgress: number;
@@ -118,6 +151,17 @@ export interface MachineEntity {
   pipeLastOutDir: Direction | null;
   pipeStepCooldown: number;
   pipeRedirectDir: Direction | null;
+  // Intersection pipe independent straight-through lanes (Vertical N<->S, Horizontal E<->W)
+  pipeVertItem: ResourceType | null;
+  pipeVertCount: number;
+  pipeVertProgress: number;
+  pipeVertFromDir: Direction | null;
+  pipeVertStepCooldown: number;
+  pipeHorzItem: ResourceType | null;
+  pipeHorzCount: number;
+  pipeHorzProgress: number;
+  pipeHorzFromDir: Direction | null;
+  pipeHorzStepCooldown: number;
 }
 
 export interface PowerWire {
@@ -162,6 +206,9 @@ export interface PowerNetworkSummary {
   id: number;
   supplyW: number;
   demandW: number;
+  consumerCount: number;
+  perMachineW: number;
+  extraPerMachineW: number;
   ratio: number;
   nodeCount: number;
 }
@@ -205,6 +252,8 @@ export interface MachineCatalogItem {
   ports: PortSpec[];
   description: string;
   placementRule: string;
+  inputSummary: string;
+  outputSummary: string;
 }
 
 export interface UnlockMilestone {

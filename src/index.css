@@ -87,6 +87,22 @@
   background: #3a4759;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.app-white-cursor,
+.app-white-cursor *:not(canvas),
+.menu-inspect-cursor,
+.menu-inspect-cursor * {
+  cursor: var(--inspect-cursor) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
