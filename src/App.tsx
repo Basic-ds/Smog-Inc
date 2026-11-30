@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { BuildDock } from './components/BuildDock';
+import { BuildItemHoverPanel } from './components/BuildItemHoverPanel';
 import { CanvasHoverInfo, GameCanvas } from './components/GameCanvas';
 import { InspectorPanel } from './components/InspectorPanel';
 import { TitleOverlay } from './components/TitleOverlay';
@@ -41,6 +42,7 @@ import {
   InventoryMachineType,
   MachineEntity,
   MachineInventory,
+  MachineType,
   MolderRecipe,
   PowerWire,
   ResourceType,
@@ -86,6 +88,7 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<CanvasHoverInfo | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [hoveredBuildItem, setHoveredBuildItem] = useState<MachineType | null>(null);
 
   // Synced HUD state snapshot
   const [hud, setHud] = useState<{
@@ -344,6 +347,7 @@ export default function App() {
         if (m.pipeRedirectDir === undefined) m.pipeRedirectDir = null;
         if (m.pipeLastOutDir === undefined) m.pipeLastOutDir = null;
         if (m.pipeCount === undefined) m.pipeCount = m.pipeItem ? 1 : 0;
+        if (m.pipeLastItem === undefined) m.pipeLastItem = m.pipeItem ?? null;
         if (m.pipeVertItem === undefined) m.pipeVertItem = null;
         if (m.pipeVertCount === undefined) m.pipeVertCount = 0;
         if (m.pipeVertProgress === undefined) m.pipeVertProgress = 0;
@@ -900,15 +904,15 @@ export default function App() {
           </div>
         )}
 
-        {/* Sliding Contextual Inspector */}
+        {/* Sliding Contextual Inspector or Hover Preview */}
         <div
           className={`absolute top-3 right-3 z-20 transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-            selectedMachine && hud.mode !== 'TITLE_MENU'
+            (selectedMachine || hoveredBuildItem) && hud.mode !== 'TITLE_MENU'
               ? 'translate-x-0 opacity-100 pointer-events-auto'
               : 'translate-x-[115%] opacity-0 pointer-events-none'
           }`}
         >
-          {selectedMachine && (
+          {selectedMachine ? (
             <InspectorPanel
               machine={selectedMachine}
               wires={gameStateRef.current.wires}
@@ -920,7 +924,15 @@ export default function App() {
               onDisconnectWires={handleDisconnectWires}
               onDemolish={demolishMachineById}
             />
-          )}
+          ) : hoveredBuildItem ? (
+            <BuildItemHoverPanel
+              machineType={hoveredBuildItem}
+              inventoryCount={hud.inventoryCount}
+              coins={hud.coins}
+              xp={hud.xp}
+              onClose={() => setHoveredBuildItem(null)}
+            />
+          ) : null}
         </div>
 
       </main>
@@ -936,6 +948,7 @@ export default function App() {
           onToggleCollapse={() => setDockCollapsed((prev) => !prev)}
           onSetTool={setToolMode}
           onRotate={() => setPlacementRotation((prev) => ((prev + 1) % 4) as Direction)}
+          onHoverItem={setHoveredBuildItem}
         />
       )}
 

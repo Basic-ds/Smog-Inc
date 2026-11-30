@@ -696,6 +696,93 @@ export function resolveNormalPipeConnection(
   };
 }
 
+export function resolvePipeCarriedResource(
+  pipe: MachineEntity,
+  getNeighborAt: (x: number, y: number) => MachineEntity | undefined,
+  visited: Set<string> = new Set()
+): ResourceType | null {
+  if (pipe.pipeItem && pipe.pipeCount > 0) return pipe.pipeItem;
+  if (pipe.pipeLastItem) return pipe.pipeLastItem;
+
+  if (visited.has(pipe.id)) return null;
+  visited.add(pipe.id);
+
+  const conn = resolveNormalPipeConnection(pipe, getNeighborAt);
+  const checkDirs: Direction[] = [];
+  if (conn.inDir !== null) checkDirs.push(conn.inDir);
+  for (let i = 0; i < conn.arms.length; i++) {
+    const arm = conn.arms[i];
+    if (!checkDirs.includes(arm) && arm !== conn.outDir) {
+      checkDirs.push(arm);
+    }
+  }
+
+  for (let i = 0; i < checkDirs.length; i++) {
+    const d = checkDirs[i];
+    const vec = DIR_VEC[d];
+    const nb = getNeighborAt(pipe.x + vec.dx, pipe.y + vec.dy);
+    if (!nb) continue;
+
+    if (!isPipeMachine(nb.type)) {
+      const ports = getMachineWorldPorts(nb);
+      for (let pi = 0; pi < ports.length; pi++) {
+        const pt = ports[pi];
+        if (pt.kind === 'output' && pt.nx === pipe.x && pt.ny === pipe.y) {
+          if (pt.outputs && pt.outputs.length > 0) return pt.outputs[0];
+          const outs = getOutputResources(nb);
+          if (outs.length === 1) return outs[0];
+          if (outs.length > 1) {
+            if (nb.type === 'molder') {
+              return nb.molderRecipe === 'bolt'
+                ? 'iron_bolt'
+                : nb.molderRecipe === 'plate'
+                ? 'iron_plate'
+                : 'iron_bar';
+            }
+            return outs[0];
+          }
+        }
+      }
+    } else if (nb.type === 'pipe' || nb.type === 'pipe_junction') {
+      const upstreamRes = resolvePipeCarriedResource(nb, getNeighborAt, visited);
+      if (upstreamRes) return upstreamRes;
+    } else if (nb.type === 'pipe_intersection') {
+      const axis = isVerticalDir(d) ? 'vert' : 'horz';
+      const laneItem = axis === 'vert' ? nb.pipeVertItem : nb.pipeHorzItem;
+      if (laneItem) return laneItem;
+    }
+  }
+
+  // Also check all 4 neighbors for any machine output port pointing directly into this pipe
+  for (let d = 0 as Direction; d < 4; d = (d + 1) as Direction) {
+    if (checkDirs.includes(d)) continue;
+    const vec = DIR_VEC[d];
+    const nb = getNeighborAt(pipe.x + vec.dx, pipe.y + vec.dy);
+    if (!nb || isPipeMachine(nb.type)) continue;
+    const ports = getMachineWorldPorts(nb);
+    for (let pi = 0; pi < ports.length; pi++) {
+      const pt = ports[pi];
+      if (pt.kind === 'output' && pt.nx === pipe.x && pt.ny === pipe.y) {
+        if (pt.outputs && pt.outputs.length > 0) return pt.outputs[0];
+        const outs = getOutputResources(nb);
+        if (outs.length === 1) return outs[0];
+        if (outs.length > 1) {
+          if (nb.type === 'molder') {
+            return nb.molderRecipe === 'bolt'
+              ? 'iron_bolt'
+              : nb.molderRecipe === 'plate'
+              ? 'iron_plate'
+              : 'iron_bar';
+          }
+          return outs[0];
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 function isArmIncomingSource(
   junction: MachineEntity,
   d: Direction,
@@ -784,6 +871,7 @@ function addItemToPipe(
   res: ResourceType,
   fromDir: Direction | null
 ): void {
+  pipe.pipeLastItem = res;
   if (pipe.type === 'pipe_intersection' && fromDir !== null) {
     if (isVerticalDir(fromDir)) {
       if (pipe.pipeVertCount <= 0 || pipe.pipeVertItem === null) {
@@ -1028,7 +1116,7 @@ export function stepSimulation(state: GameState, dt: number): void {
     }
 
     const powerFactor = needsPower ? m.powerRatio : 1;
-    const rate = effDt * powerFactor * eff * 1.5;
+    const rate = effDt * powerFactor * 1.5;
     const isLowPower = needsPower && m.powerRatio < 0.99;
 
     if (m.type === 'coal_drill' || m.type === 'iron_drill') {
@@ -1246,16 +1334,17 @@ export function stepSimulation(state: GameState, dt: number): void {
           }
         }
         if (earnedCoins > 0) {
-          const roundedXp = Math.round(earnedXp);
+          const finalCoins = Math.round(earnedCoins * state.efficiency);
+          const finalXp = Math.round(earnedXp * state.efficiency);
           const prevXp = state.xp;
-          state.coins += earnedCoins;
-          state.xp += roundedXp;
+          state.coins += finalCoins;
+          state.xp += finalXp;
 
           state.popups.push({
             id: nextId('pop'),
             x: m.x + m.width / 2,
             y: m.y - 0.1,
-            text: `+${earnedCoins}c`,
+            text: `+${finalCoins}c`,
             tone: 'coin',
             age: 0,
           });
@@ -1263,7 +1352,7 @@ export function stepSimulation(state: GameState, dt: number): void {
             id: nextId('pop'),
             x: m.x + m.width / 2 + 0.5,
             y: m.y - 0.45,
-            text: `+${roundedXp} XP`,
+            text: `+${finalXp} XP`,
             tone: 'xp',
             age: 0,
           });
@@ -1289,134 +1378,225 @@ export function stepSimulation(state: GameState, dt: number): void {
     }
   }
 
-  // 4. Advance pipes, junctions & intersections
-  for (let pi = 0; pi < pipes.length; pi++) {
-    const p = pipes[pi];
-    if (p.type === 'pipe_intersection') {
-      if (p.pipeVertStepCooldown > 0) p.pipeVertStepCooldown -= 1;
-      if (p.pipeVertItem && p.pipeVertCount > 0 && p.pipeVertProgress < 1) {
-        p.pipeVertProgress = Math.min(1, p.pipeVertProgress + effDt * 3.8);
-      }
-      if (p.pipeHorzStepCooldown > 0) p.pipeHorzStepCooldown -= 1;
-      if (p.pipeHorzItem && p.pipeHorzCount > 0 && p.pipeHorzProgress < 1) {
-        p.pipeHorzProgress = Math.min(1, p.pipeHorzProgress + effDt * 3.8);
-      }
-    } else {
-      if (p.pipeStepCooldown > 0) p.pipeStepCooldown -= 1;
-      if (p.pipeItem && p.pipeCount > 0 && p.pipeProgress < 1) {
-        p.pipeProgress = Math.min(1, p.pipeProgress + effDt * 3.8);
+  // 4. Advance pipes, junctions & intersections (instant transfer when connected with input and output)
+  for (let pipeIter = 0; pipeIter < 15; pipeIter++) {
+    for (let pi = 0; pi < pipes.length; pi++) {
+      const p = pipes[pi];
+      if (p.type === 'pipe_intersection') {
+        if (p.pipeVertStepCooldown > 0) p.pipeVertStepCooldown -= 1;
+        if (p.pipeVertItem && p.pipeVertCount > 0 && p.pipeVertProgress < 1) {
+          const reaches = canReachValidConsumerFromPipe(
+            p,
+            p.pipeVertItem,
+            getNb,
+            inputLookup,
+            -1,
+            p.pipeVertFromDir ?? 0
+          );
+          if (reaches) p.pipeVertProgress = 1;
+          else p.pipeVertProgress = Math.min(1, p.pipeVertProgress + effDt * 3.8);
+        }
+        if (p.pipeHorzStepCooldown > 0) p.pipeHorzStepCooldown -= 1;
+        if (p.pipeHorzItem && p.pipeHorzCount > 0 && p.pipeHorzProgress < 1) {
+          const reaches = canReachValidConsumerFromPipe(
+            p,
+            p.pipeHorzItem,
+            getNb,
+            inputLookup,
+            -1,
+            p.pipeHorzFromDir ?? 0
+          );
+          if (reaches) p.pipeHorzProgress = 1;
+          else p.pipeHorzProgress = Math.min(1, p.pipeHorzProgress + effDt * 3.8);
+        }
+      } else {
+        if (p.pipeStepCooldown > 0) p.pipeStepCooldown -= 1;
+        if (p.pipeItem && p.pipeCount > 0 && p.pipeProgress < 1) {
+          const reaches = canReachValidConsumerFromPipe(
+            p,
+            p.pipeItem,
+            getNb,
+            inputLookup,
+            -1,
+            p.pipeFromDir ?? 0
+          );
+          if (reaches) {
+            p.pipeProgress = 1;
+          } else {
+            p.pipeProgress = Math.min(1, p.pipeProgress + effDt * 3.8);
+          }
+        }
       }
     }
-  }
 
-  // Move ready items out of pipes, junctions & intersections (1 item per step)
-  for (let pi = 0; pi < pipes.length; pi++) {
-    const p = pipes[pi];
-    if (p.type === 'pipe_intersection') {
-      // Vertical lane (N <-> S only)
-      if (
-        p.pipeVertItem &&
-        p.pipeVertCount > 0 &&
-        p.pipeVertProgress >= 1 &&
-        p.pipeVertStepCooldown <= 0 &&
-        p.pipeVertFromDir !== null
-      ) {
-        const res = p.pipeVertItem;
-        const outDir = oppositeDir(p.pipeVertFromDir);
-        let moved = false;
-        const consumers = inputLookup.get(inputPortKey(p.x, p.y, outDir));
-        if (consumers) {
-          for (let ci = 0; ci < consumers.length; ci++) {
-            const target = consumers[ci];
-            if (canMachineAcceptInput(target, res)) {
-              target.buffers[res] += 1;
+    // Move ready items out of pipes, junctions & intersections (1 item per step)
+    for (let pi = 0; pi < pipes.length; pi++) {
+      const p = pipes[pi];
+      if (p.type === 'pipe_intersection') {
+        // Vertical lane (N <-> S only)
+        if (
+          p.pipeVertItem &&
+          p.pipeVertCount > 0 &&
+          p.pipeVertProgress >= 1 &&
+          p.pipeVertStepCooldown <= 0 &&
+          p.pipeVertFromDir !== null
+        ) {
+          const res = p.pipeVertItem;
+          const outDir = oppositeDir(p.pipeVertFromDir);
+          let moved = false;
+          const consumers = inputLookup.get(inputPortKey(p.x, p.y, outDir));
+          if (consumers) {
+            for (let ci = 0; ci < consumers.length; ci++) {
+              const target = consumers[ci];
+              if (canMachineAcceptInput(target, res)) {
+                target.buffers[res] += 1;
+                removeOneFromIntersectionLane(p, 'vert');
+                moved = true;
+                break;
+              }
+            }
+          }
+          if (!moved) {
+            const vec = DIR_VEC[outDir];
+            const nb = getNb(p.x + vec.dx, p.y + vec.dy);
+            const enterDir = oppositeDir(outDir);
+            if (nb && isPipeMachine(nb.type) && canPipeAccept(nb, res, enterDir, getNb)) {
+              addItemToPipe(nb, res, enterDir);
               removeOneFromIntersectionLane(p, 'vert');
-              moved = true;
-              break;
             }
           }
         }
-        if (!moved) {
-          const vec = DIR_VEC[outDir];
-          const nb = getNb(p.x + vec.dx, p.y + vec.dy);
-          const enterDir = oppositeDir(outDir);
-          if (nb && isPipeMachine(nb.type) && canPipeAccept(nb, res, enterDir, getNb)) {
-            addItemToPipe(nb, res, enterDir);
-            removeOneFromIntersectionLane(p, 'vert');
+
+        // Horizontal lane (E <-> W only)
+        if (
+          p.pipeHorzItem &&
+          p.pipeHorzCount > 0 &&
+          p.pipeHorzProgress >= 1 &&
+          p.pipeHorzStepCooldown <= 0 &&
+          p.pipeHorzFromDir !== null
+        ) {
+          const res = p.pipeHorzItem;
+          const outDir = oppositeDir(p.pipeHorzFromDir);
+          let moved = false;
+          const consumers = inputLookup.get(inputPortKey(p.x, p.y, outDir));
+          if (consumers) {
+            for (let ci = 0; ci < consumers.length; ci++) {
+              const target = consumers[ci];
+              if (canMachineAcceptInput(target, res)) {
+                target.buffers[res] += 1;
+                removeOneFromIntersectionLane(p, 'horz');
+                moved = true;
+                break;
+              }
+            }
+          }
+          if (!moved) {
+            const vec = DIR_VEC[outDir];
+            const nb = getNb(p.x + vec.dx, p.y + vec.dy);
+            const enterDir = oppositeDir(outDir);
+            if (nb && isPipeMachine(nb.type) && canPipeAccept(nb, res, enterDir, getNb)) {
+              addItemToPipe(nb, res, enterDir);
+              removeOneFromIntersectionLane(p, 'horz');
+            }
           }
         }
+        continue;
       }
 
-      // Horizontal lane (E <-> W only)
-      if (
-        p.pipeHorzItem &&
-        p.pipeHorzCount > 0 &&
-        p.pipeHorzProgress >= 1 &&
-        p.pipeHorzStepCooldown <= 0 &&
-        p.pipeHorzFromDir !== null
-      ) {
-        const res = p.pipeHorzItem;
-        const outDir = oppositeDir(p.pipeHorzFromDir);
-        let moved = false;
+      if (!p.pipeItem || p.pipeCount <= 0 || p.pipeProgress < 1 || p.pipeStepCooldown > 0) continue;
+      const res = p.pipeItem;
+
+      // 3-way Junction Pipe: merges 2 inputs into 1, or splits 1 input into 2 equally
+      if (p.type === 'pipe_junction') {
+        const openDirs = getJunctionOpenDirs(p.rotation);
+        const lastIdx = p.pipeLastOutDir !== null ? openDirs.indexOf(p.pipeLastOutDir) : -1;
+        const startIdx = (lastIdx + 1) % openDirs.length;
+        const orderedDirs: Direction[] = [];
+        for (let i = 0; i < openDirs.length; i++) {
+          orderedDirs.push(openDirs[(startIdx + i) % openDirs.length]);
+        }
+
+        const candidates: Array<
+          | { dir: Direction; kind: 'consumer'; target: MachineEntity; reaches: boolean }
+          | { dir: Direction; kind: 'pipe'; pipe: MachineEntity; reaches: boolean }
+        > = [];
+
+        for (let di = 0; di < orderedDirs.length; di++) {
+          const d = orderedDirs[di];
+          if (isArmIncomingSource(p, d, getNb)) continue;
+
+          const consumers = inputLookup.get(inputPortKey(p.x, p.y, d));
+          if (consumers) {
+            const validTarget = consumers.find((t) => canMachineAcceptInput(t, res));
+            if (validTarget) {
+              candidates.push({ dir: d, kind: 'consumer', target: validTarget, reaches: true });
+              continue;
+            }
+          }
+
+          const vec = DIR_VEC[d];
+          const nb = getNb(p.x + vec.dx, p.y + vec.dy);
+          const enterDir = oppositeDir(d);
+          if (nb && isPipeMachine(nb.type) && canPipeAccept(nb, res, enterDir, getNb)) {
+            const reaches = canReachValidConsumerFromPipe(
+              nb,
+              res,
+              getNb,
+              inputLookup,
+              p.y * GRID_COLS + p.x,
+              enterDir
+            );
+            candidates.push({ dir: d, kind: 'pipe', pipe: nb, reaches });
+          }
+        }
+
+        const chosen =
+          candidates.find((c) => c.reaches && c.dir !== p.pipeFromDir) ??
+          candidates.find((c) => c.reaches) ??
+          candidates.find((c) => c.dir !== p.pipeFromDir);
+
+        if (chosen) {
+          if (chosen.kind === 'consumer') {
+            chosen.target.buffers[res] += 1;
+          } else {
+            addItemToPipe(chosen.pipe, res, oppositeDir(chosen.dir));
+          }
+          removeOneFromPipe(p, chosen.dir);
+        }
+        continue;
+      }
+
+      // Normal Pipe: auto-routes like pre-v1.8.4, strictly 1 connection (1 input, 1 output)
+      const conn = resolveNormalPipeConnection(p, getNb);
+      let candidateDirs: Direction[];
+      if (p.pipeRedirectDir !== null) {
+        candidateDirs = [p.pipeRedirectDir];
+      } else if (conn.outDir !== null && conn.outDir !== p.pipeFromDir) {
+        candidateDirs = [conn.outDir];
+      } else {
+        candidateDirs = conn.arms.filter((d) => d !== p.pipeFromDir);
+      }
+
+      for (let di = 0; di < candidateDirs.length; di++) {
+        const outDir = candidateDirs[di];
         const consumers = inputLookup.get(inputPortKey(p.x, p.y, outDir));
+        let delivered = false;
         if (consumers) {
           for (let ci = 0; ci < consumers.length; ci++) {
             const target = consumers[ci];
             if (canMachineAcceptInput(target, res)) {
               target.buffers[res] += 1;
-              removeOneFromIntersectionLane(p, 'horz');
-              moved = true;
+              removeOneFromPipe(p, outDir);
+              delivered = true;
               break;
             }
           }
         }
-        if (!moved) {
-          const vec = DIR_VEC[outDir];
-          const nb = getNb(p.x + vec.dx, p.y + vec.dy);
-          const enterDir = oppositeDir(outDir);
-          if (nb && isPipeMachine(nb.type) && canPipeAccept(nb, res, enterDir, getNb)) {
-            addItemToPipe(nb, res, enterDir);
-            removeOneFromIntersectionLane(p, 'horz');
-          }
-        }
-      }
-      continue;
-    }
+        if (delivered) break;
 
-    if (!p.pipeItem || p.pipeCount <= 0 || p.pipeProgress < 1 || p.pipeStepCooldown > 0) continue;
-    const res = p.pipeItem;
-
-    // 3-way Junction Pipe: merges 2 inputs into 1, or splits 1 input into 2 equally
-    if (p.type === 'pipe_junction') {
-      const openDirs = getJunctionOpenDirs(p.rotation);
-      const lastIdx = p.pipeLastOutDir !== null ? openDirs.indexOf(p.pipeLastOutDir) : -1;
-      const startIdx = (lastIdx + 1) % openDirs.length;
-      const orderedDirs: Direction[] = [];
-      for (let i = 0; i < openDirs.length; i++) {
-        orderedDirs.push(openDirs[(startIdx + i) % openDirs.length]);
-      }
-
-      const candidates: Array<
-        | { dir: Direction; kind: 'consumer'; target: MachineEntity; reaches: boolean }
-        | { dir: Direction; kind: 'pipe'; pipe: MachineEntity; reaches: boolean }
-      > = [];
-
-      for (let di = 0; di < orderedDirs.length; di++) {
-        const d = orderedDirs[di];
-        if (isArmIncomingSource(p, d, getNb)) continue;
-
-        const consumers = inputLookup.get(inputPortKey(p.x, p.y, d));
-        if (consumers) {
-          const validTarget = consumers.find((t) => canMachineAcceptInput(t, res));
-          if (validTarget) {
-            candidates.push({ dir: d, kind: 'consumer', target: validTarget, reaches: true });
-            continue;
-          }
-        }
-
-        const vec = DIR_VEC[d];
+        const vec = DIR_VEC[outDir];
         const nb = getNb(p.x + vec.dx, p.y + vec.dy);
-        const enterDir = oppositeDir(d);
+        const enterDir = oppositeDir(outDir);
         if (nb && isPipeMachine(nb.type) && canPipeAccept(nb, res, enterDir, getNb)) {
           const reaches = canReachValidConsumerFromPipe(
             nb,
@@ -1426,70 +1606,11 @@ export function stepSimulation(state: GameState, dt: number): void {
             p.y * GRID_COLS + p.x,
             enterDir
           );
-          candidates.push({ dir: d, kind: 'pipe', pipe: nb, reaches });
-        }
-      }
-
-      const chosen =
-        candidates.find((c) => c.reaches && c.dir !== p.pipeFromDir) ??
-        candidates.find((c) => c.reaches) ??
-        candidates.find((c) => c.dir !== p.pipeFromDir);
-
-      if (chosen) {
-        if (chosen.kind === 'consumer') {
-          chosen.target.buffers[res] += 1;
-        } else {
-          addItemToPipe(chosen.pipe, res, oppositeDir(chosen.dir));
-        }
-        removeOneFromPipe(p, chosen.dir);
-      }
-      continue;
-    }
-
-    // Normal Pipe: auto-routes like pre-v1.8.4, strictly 1 connection (1 input, 1 output)
-    const conn = resolveNormalPipeConnection(p, getNb);
-    let candidateDirs: Direction[];
-    if (p.pipeRedirectDir !== null) {
-      candidateDirs = [p.pipeRedirectDir];
-    } else if (conn.outDir !== null && conn.outDir !== p.pipeFromDir) {
-      candidateDirs = [conn.outDir];
-    } else {
-      candidateDirs = conn.arms.filter((d) => d !== p.pipeFromDir);
-    }
-
-    for (let di = 0; di < candidateDirs.length; di++) {
-      const outDir = candidateDirs[di];
-      const consumers = inputLookup.get(inputPortKey(p.x, p.y, outDir));
-      let delivered = false;
-      if (consumers) {
-        for (let ci = 0; ci < consumers.length; ci++) {
-          const target = consumers[ci];
-          if (canMachineAcceptInput(target, res)) {
-            target.buffers[res] += 1;
+          if (reaches || candidateDirs.length === 1) {
+            addItemToPipe(nb, res, enterDir);
             removeOneFromPipe(p, outDir);
-            delivered = true;
             break;
           }
-        }
-      }
-      if (delivered) break;
-
-      const vec = DIR_VEC[outDir];
-      const nb = getNb(p.x + vec.dx, p.y + vec.dy);
-      const enterDir = oppositeDir(outDir);
-      if (nb && isPipeMachine(nb.type) && canPipeAccept(nb, res, enterDir, getNb)) {
-        const reaches = canReachValidConsumerFromPipe(
-          nb,
-          res,
-          getNb,
-          inputLookup,
-          p.y * GRID_COLS + p.x,
-          enterDir
-        );
-        if (reaches || candidateDirs.length === 1) {
-          addItemToPipe(nb, res, enterDir);
-          removeOneFromPipe(p, outDir);
-          break;
         }
       }
     }
@@ -1665,6 +1786,7 @@ export function createMachineEntity(
     molderRecipe: 'bar',
     totalShipped: 0,
     pipeItem: null,
+    pipeLastItem: null,
     pipeCount: 0,
     pipeProgress: 0,
     pipeFromDir: null,

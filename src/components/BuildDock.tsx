@@ -39,6 +39,7 @@ interface BuildDockProps {
   onToggleCollapse: () => void;
   onSetTool: (mode: ToolMode) => void;
   onRotate: () => void;
+  onHoverItem?: (machineType: MachineType | null) => void;
 }
 
 const CATEGORIES: Array<'All' | MachineCategory> = [
@@ -59,6 +60,7 @@ export const BuildDock: React.FC<BuildDockProps> = ({
   onToggleCollapse,
   onSetTool,
   onRotate,
+  onHoverItem,
 }) => {
   const [category, setCategory] = useState<'All' | MachineCategory>('All');
   const stripRef = useRef<HTMLDivElement | null>(null);
@@ -325,9 +327,15 @@ export const BuildDock: React.FC<BuildDockProps> = ({
                 type="button"
                 onClick={() => {
                   if (unlocked) {
-                    onSetTool({ kind: 'build', machineType: type });
+                    if (toolMode.kind === 'build' && toolMode.machineType === type) {
+                      onSetTool({ kind: 'select' });
+                    } else {
+                      onSetTool({ kind: 'build', machineType: type });
+                    }
                   }
                 }}
+                onMouseEnter={() => onHoverItem?.(type)}
+                onMouseLeave={() => onHoverItem?.(null)}
                 disabled={!unlocked}
                 className={`group flex items-center gap-2.5 px-2.5 py-1.5 rounded-md border text-left transition-colors shrink-0 ${
                   !unlocked

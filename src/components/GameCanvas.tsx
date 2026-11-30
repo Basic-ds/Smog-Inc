@@ -26,6 +26,7 @@ import {
   getTotalInventoryCount,
   hasWireBetween,
   resolveNormalPipeConnection,
+  resolvePipeCarriedResource,
 } from '../game/simulation';
 import {
   getDirectionalPipeSprite,
@@ -216,7 +217,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       cy: number,
       tilePx: number,
       dir: Direction,
-      forced = false
+      colorOrForced: string | boolean = false
     ) => {
       const r = Math.max(5, tilePx * 0.20);
       const angle =
@@ -225,6 +226,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(angle);
+      ctx.globalAlpha = 1.0;
+
       ctx.beginPath();
       ctx.moveTo(r * 1.05, 0);
       ctx.lineTo(-r * 0.72, -r * 0.94);
@@ -235,7 +238,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       ctx.lineWidth = Math.max(2.0, tilePx * 0.07);
       ctx.strokeStyle = '#090d16';
       ctx.stroke();
-      ctx.fillStyle = forced ? '#22d3ee' : '#fde047';
+      ctx.fillStyle =
+        typeof colorOrForced === 'string'
+          ? colorOrForced
+          : colorOrForced
+          ? '#22d3ee'
+          : '#fde047';
       ctx.fill();
       ctx.restore();
     };
@@ -343,13 +351,20 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           );
           ctx.drawImage(dirPipeSprite, x, y, tilePx, tilePx);
           if (showArrow && conn.outDir !== null) {
+            const carried = resolvePipeCarriedResource(m, getFrameNb);
+            const arrowColor =
+              carried
+                ? RESOURCE_META[carried].color
+                : forced
+                ? '#22d3ee'
+                : '#fde047';
             drawPipeArrowHead(
               ctx,
               x + tilePx * 0.5,
               y + tilePx * 0.5,
               tilePx,
               conn.outDir,
-              forced
+              arrowColor
             );
           }
 

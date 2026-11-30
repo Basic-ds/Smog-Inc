@@ -10,7 +10,7 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-react';
-import { UNLOCK_MILESTONES } from '../game/constants';
+import { APP_VERSION, UNLOCK_MILESTONES } from '../game/constants';
 import { INSPECT_CURSOR } from '../game/cursors';
 
 interface TitleOverlayProps {
@@ -63,7 +63,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               SMOG INC.
             </h1>
             <span className="font-mono text-xs font-semibold text-slate-400 tabular-nums shrink-0">
-              v1.8.5
+              {APP_VERSION}
             </span>
           </div>
 
@@ -201,7 +201,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                   <div className="p-3.5 rounded bg-[#0e1318] border border-white/10">
                     <div className="font-semibold text-amber-300 mb-1">1. Build &amp; Route Logistics</div>
                     <p className="text-slate-400 leading-relaxed">
-                      Select machines from the bottom hotbar, press <strong className="text-slate-200">R</strong> to rotate, and connect lines with <strong className="text-slate-200">Pipes</strong> (1 connection per pipe), 3-way <strong className="text-slate-200">Junction Pipes</strong> (2→1 merge or 1→2 equal split, 1 item type), or straight <strong className="text-slate-200">Intersection Pipes</strong>.
+                      Hover hotbar items to preview specs (click an active item again to return to Inspect). Connect lines with <strong className="text-slate-200">Pipes</strong> (instant transfer when connected, solid item-colored flow arrows), 3-way <strong className="text-slate-200">Junction Pipes</strong>, or <strong className="text-slate-200">Intersection Pipes</strong>.
                     </p>
                   </div>
 
@@ -213,9 +213,9 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                   </div>
 
                   <div className="p-3.5 rounded bg-[#0e1318] border border-white/10">
-                    <div className="font-semibold text-emerald-300 mb-1">3. Pollution &amp; Efficiency</div>
+                    <div className="font-semibold text-emerald-300 mb-1">3. Pollution &amp; Gold/XP</div>
                     <p className="text-slate-400 leading-relaxed">
-                      Crossing 25%, 50%, 75%, and 100% smog degrades nature and reduces factory efficiency down to 40%. Clear waste outputs and monitor smog levels as your valley expands.
+                      Smog levels scale Gold and XP earnings from Truck Depot shipments (while machine production rates remain 100% efficient). Clear waste outputs and monitor valley smog as you expand.
                     </p>
                   </div>
 

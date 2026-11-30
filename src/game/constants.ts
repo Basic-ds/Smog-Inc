@@ -12,6 +12,7 @@ import {
   WorldPort,
 } from './types';
 
+export const APP_VERSION = 'v1.8.8';
 export const GRID_COLS = 32;
 export const GRID_ROWS = 32;
 export const BASE_TILE_PX = 16;

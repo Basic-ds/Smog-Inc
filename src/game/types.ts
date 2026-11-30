@@ -145,6 +145,7 @@ export interface MachineEntity {
   totalShipped: number;
   // Pipe state (max 5 items of 1 item type)
   pipeItem: ResourceType | null;
+  pipeLastItem?: ResourceType | null;
   pipeCount: number;
   pipeProgress: number;
   pipeFromDir: Direction | null;
