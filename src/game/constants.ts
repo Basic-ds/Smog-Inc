@@ -12,7 +12,7 @@ import {
   WorldPort,
 } from './types';
 
-export const APP_VERSION = 'v1.8.8';
+export const APP_VERSION = 'v1.9.0';
 export const GRID_COLS = 32;
 export const GRID_ROWS = 32;
 export const BASE_TILE_PX = 16;
@@ -151,7 +151,7 @@ export const MACHINE_CATALOG: Record<MachineType, MachineCatalogItem> = {
     cost: 75,
     unlockXp: 40,
     powerDelta: 0,
-    pollutionPerTick: 1.15,
+    pollutionPerTick: 0.95,
     canWire: false,
     maxWires: 0,
     ports: [
@@ -438,14 +438,14 @@ export const MACHINE_CATALOG: Record<MachineType, MachineCatalogItem> = {
     cost: 140,
     unlockXp: 120,
     powerDelta: -65,
-    pollutionPerTick: -0.8,
+    pollutionPerTick: -1.6,
     canWire: true,
     maxWires: 1,
     ports: [{ lx: 0, ly: 0, dir: 3, kind: 'input', label: 'Water In' }],
     description: '2x2 atmospheric filter (1 Water input, 65W power). Consumes lake water to scrub smog.',
     placementRule: 'Place on open 2x2 grass.',
     inputSummary: 'Water',
-    outputSummary: '-0.80 Smog/s',
+    outputSummary: '-1.60 Smog/s',
   },
   truck_depot: {
     type: 'truck_depot',

@@ -330,7 +330,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                       Water + Coal → Boiler (0W) → Steam → Steam Turbine (+110W + Recycled Water)
                     </p>
                     <p className="text-slate-400">
-                      <strong className="text-slate-200">Wind Turbine</strong> (90c, +65W, 240 XP). <strong className="text-emerald-300">Air Scrubber</strong> (Water + 65W, -0.80 smog/s) cleans smog. <strong className="text-teal-300">Discharge Pipe</strong> (15c, 1 rotatable input, 0W) dumps Water/Dirt cleanly.
+                      <strong className="text-slate-200">Wind Turbine</strong> (90c, +65W, 240 XP). <strong className="text-emerald-300">Air Scrubber</strong> (Water + 65W, -1.60 smog/s) cleans smog. <strong className="text-teal-300">Discharge Pipe</strong> (15c, 1 rotatable input, 0W) dumps Water/Dirt cleanly.
                     </p>
                   </div>
 
